@@ -4,7 +4,13 @@
   const CFG = window.ROOM_BOOKING_CONFIG || {};
   const Logic = window.BookingLogic;
 
-  const STORAGE_SETTINGS = "tsingfat_room_booking_settings_v3";
+  const STORAGE_SETTINGS = "tsingfat_room_booking_settings_v4";
+  const STORAGE_LEGACY_SETTINGS = [
+    "tsingfat_room_booking_settings_v3",
+    "tsingfat_room_booking_settings_v2",
+    "tsingfat_room_booking_settings_v1"
+  ];
+  const SESSION_PIN_KEY = "tsingfat_room_booking_session_pin_v1";
   const STORAGE_DEMO_DATA = "tsingfat_room_booking_demo_v3";
   const WEEKDAYS_ZH = ["日", "一", "二", "三", "四", "五", "六"];
   const APPS_SCRIPT_URL_RE = /^https:\/\/script\.google\.com\/macros\/s\/[a-zA-Z0-9_-]+\/exec(\?.*)?$/i;
@@ -44,6 +50,22 @@
 
   const TIME_OPTIONS = buildTimeOptions();
 
+  function getSessionPin() {
+    try {
+      return (sessionStorage.getItem(SESSION_PIN_KEY) || "").trim();
+    } catch {
+      return "";
+    }
+  }
+
+  function setSessionPin(pin) {
+    try {
+      const clean = String(pin || "").trim();
+      if (clean) sessionStorage.setItem(SESSION_PIN_KEY, clean);
+      else sessionStorage.removeItem(SESSION_PIN_KEY);
+    } catch {}
+  }
+
   function loadSettings() {
     const defaults = {
       apiUrl: String(CFG.appsScriptUrl || "").trim(),
@@ -51,8 +73,7 @@
         ? CFG.defaultRooms.slice()
         : ["東華服務站(3座地下)", "東華三院社區中心(3座地下)"],
       categories: Array.isArray(CFG.defaultCategories) && CFG.defaultCategories.length ? CFG.defaultCategories.slice() : ["社區活動", "工作坊", "內部會議", "其他"],
-      lastStaff: "",
-      teamPin: ""
+      lastStaff: ""
     };
 
     try {
@@ -63,14 +84,32 @@
           if (typeof parsed.apiUrl === "string") defaults.apiUrl = parsed.apiUrl.trim();
           if (Array.isArray(parsed.rooms) && parsed.rooms.length) defaults.rooms = parsed.rooms;
           if (typeof parsed.lastStaff === "string") defaults.lastStaff = parsed.lastStaff;
-          if (typeof parsed.teamPin === "string") defaults.teamPin = parsed.teamPin;
         }
+      } else {
+        // Migrate apiUrl/rooms/lastStaff from legacy keys while scrubbing any legacy plaintext teamPin!
+        for (const legacyKey of STORAGE_LEGACY_SETTINGS) {
+          const lRaw = localStorage.getItem(legacyKey);
+          if (!lRaw) continue;
+          const parsed = JSON.parse(lRaw);
+          if (parsed && typeof parsed === "object") {
+            if (typeof parsed.apiUrl === "string") defaults.apiUrl = parsed.apiUrl.trim();
+            if (Array.isArray(parsed.rooms) && parsed.rooms.length) defaults.rooms = parsed.rooms;
+            if (typeof parsed.lastStaff === "string") defaults.lastStaff = parsed.lastStaff;
+          }
+          localStorage.removeItem(legacyKey);
+          break;
+        }
+      }
+      // Always purge any legacy keys that could hold plaintext teamPin
+      for (const legacyKey of STORAGE_LEGACY_SETTINGS) {
+        localStorage.removeItem(legacyKey);
       }
     } catch {
       // Ignore storage error
     }
 
-    // URL ?api=... overrides local setting ONLY if it is a valid Google Apps Script Web App URL
+    // URL ?api=... overrides local setting ONLY if it is a valid Google Apps Script Web App URL,
+    // and is immediately stripped from the URL bar/history!
     const params = new URLSearchParams(window.location.search);
     const paramApi = (params.get("api") || "").trim();
     if (paramApi && APPS_SCRIPT_URL_RE.test(paramApi)) {
@@ -79,13 +118,25 @@
         localStorage.setItem(STORAGE_SETTINGS, JSON.stringify(defaults));
       } catch {}
     }
+    if (params.has("api")) {
+      try {
+        window.history.replaceState({}, "", window.location.pathname);
+      } catch {}
+    }
 
     return defaults;
   }
 
   function saveSettings() {
     try {
-      localStorage.setItem(STORAGE_SETTINGS, JSON.stringify(state.settings));
+      // Never persist Team PIN in localStorage!
+      const safe = {
+        apiUrl: state.settings.apiUrl,
+        rooms: state.settings.rooms,
+        categories: state.settings.categories,
+        lastStaff: state.settings.lastStaff
+      };
+      localStorage.setItem(STORAGE_SETTINGS, JSON.stringify(safe));
     } catch {}
   }
 
@@ -201,6 +252,7 @@
     rooms: [],
     categories: [],
     pinRequired: false,
+    isLocked: false,
     posterDriveEnabled: false,
     bookings: [],
     view: "week", // "week" | "month" | "list" | "stats"
@@ -209,7 +261,6 @@
     selectedDate: todayIso(),
     statsYear: new Date().getFullYear(),
     statsMonth: new Date().getMonth() + 1,
-    lastBannerRegUrl: "",
     activeDetailId: null,
     editRegisteredOriginal: "",
     editHasRegFormula: false,
@@ -259,6 +310,7 @@
   }
 
   function applyLoadedPayload(data) {
+    state.isLocked = Boolean(data.locked);
     if (data.config) {
       if (Array.isArray(data.config.rooms) && data.config.rooms.length) {
         state.rooms = data.config.rooms;
@@ -269,13 +321,22 @@
       state.pinRequired = Boolean(data.config.pinRequired);
       state.posterDriveEnabled = Boolean(data.config.posterDriveEnabled);
     }
-    $("btnScanPosters").classList.toggle("is-hidden", !isLiveMode());
+
+    $("btnScanPosters").classList.toggle("is-hidden", !(isLiveMode() && !state.isLocked && state.posterDriveEnabled));
+    $("btnLockSession").classList.toggle("is-hidden", !(isLiveMode() && state.pinRequired && !state.isLocked));
+    $("btnNewBooking").classList.toggle("is-hidden", state.isLocked);
+
     if (state.roomFilter !== "ALL" && !state.rooms.includes(state.roomFilter)) {
       state.roomFilter = "ALL";
     }
     state.bookings = Array.isArray(data.bookings) ? data.bookings : [];
-    const nowStr = new Date().toLocaleTimeString("zh-HK", { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false });
-    updateModeHeader(`已同步（${nowStr}）· 共 ${state.bookings.filter(Logic.isActiveBooking).length} 個有效時段`);
+
+    if (state.isLocked) {
+      updateModeHeader("已啟用團隊存取碼保護 · 請先解鎖");
+    } else {
+      const nowStr = new Date().toLocaleTimeString("zh-HK", { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false });
+      updateModeHeader(`已同步（${nowStr}）· 共 ${state.bookings.filter(Logic.isActiveBooking).length} 個有效時段`);
+    }
   }
 
   async function fetchLiveData() {
@@ -283,8 +344,11 @@
       state.rooms = state.settings.rooms.slice();
       state.categories = state.settings.categories.slice();
       state.pinRequired = false;
+      state.isLocked = false;
       state.posterDriveEnabled = false;
       $("btnScanPosters").classList.add("is-hidden");
+      $("btnLockSession").classList.add("is-hidden");
+      $("btnNewBooking").classList.remove("is-hidden");
       $("posterSuccessBanner").classList.add("is-hidden");
       if (state.roomFilter !== "ALL" && !state.rooms.includes(state.roomFilter)) {
         state.roomFilter = "ALL";
@@ -299,6 +363,18 @@
     updateModeHeader("正在同步 Google Sheet 預約資料...");
 
     try {
+      const savedSessionPin = getSessionPin();
+      if (savedSessionPin) {
+        const listResp = await postToAppsScript({ action: "list", pin: savedSessionPin });
+        if (listResp && listResp.ok) {
+          applyLoadedPayload(listResp);
+          return;
+        }
+        if (listResp && listResp.code === "UNAUTHORIZED") {
+          setSessionPin("");
+        }
+      }
+
       const sep = state.settings.apiUrl.includes("?") ? "&" : "?";
       const res = await fetch(`${state.settings.apiUrl}${sep}_ts=${Date.now()}`, {
         method: "GET",
@@ -741,20 +817,24 @@
     $("appTitle").textContent = CFG.appTitle || "青發街簡約公屋・活動室預約系統";
     if (CFG.dashboardUrl) $("linkDashboard").href = CFG.dashboardUrl;
 
+    const locked = Boolean(isLiveMode() && state.isLocked);
+    $("pinGateBanner").classList.toggle("is-hidden", !locked);
+    $("weekView").classList.toggle("is-hidden", locked || state.view !== "week");
+    $("monthView").classList.toggle("is-hidden", locked || state.view !== "month");
+    $("listView").classList.toggle("is-hidden", locked || state.view !== "list");
+    $("statsView").classList.toggle("is-hidden", locked || state.view !== "stats");
+    $("calendarNav").classList.toggle("is-hidden", locked || state.view === "list" || state.view === "stats");
+    $("listFilterBar").classList.toggle("is-hidden", locked || state.view !== "list");
+    $("roomLegend").classList.toggle("is-hidden", locked || state.view === "stats");
+
+    if (locked) return;
+
     renderRoomLegend();
 
     $("tabWeek").classList.toggle("is-active", state.view === "week");
     $("tabMonth").classList.toggle("is-active", state.view === "month");
     $("tabList").classList.toggle("is-active", state.view === "list");
     $("tabStats").classList.toggle("is-active", state.view === "stats");
-
-    $("weekView").classList.toggle("is-hidden", state.view !== "week");
-    $("monthView").classList.toggle("is-hidden", state.view !== "month");
-    $("listView").classList.toggle("is-hidden", state.view !== "list");
-    $("statsView").classList.toggle("is-hidden", state.view !== "stats");
-    $("calendarNav").classList.toggle("is-hidden", state.view === "list" || state.view === "stats");
-    $("listFilterBar").classList.toggle("is-hidden", state.view !== "list");
-    $("roomLegend").classList.toggle("is-hidden", state.view === "stats");
 
     if (state.view === "week") renderWeekView();
     else if (state.view === "month") renderMonthView();
@@ -909,25 +989,18 @@
     $("fCapacity").value = isEdit ? (editBooking.capacity || "") : "";
     $("fRegistered").value = isEdit ? (editBooking.registered || "") : "";
     state.editRegisteredOriginal = isEdit ? String(editBooking.registered || "").trim() : "";
-    const hasAutoForm = isEdit && Boolean(editBooking.formId);
-    state.editHasRegFormula = isEdit ? (Boolean(editBooking.hasRegisteredFormula) || hasAutoForm) : false;
+    state.editHasRegFormula = isEdit ? Boolean(editBooking.hasRegisteredFormula) : false;
     $("fRegistered").disabled = state.editHasRegFormula;
-    $("fRegistered").placeholder = hasAutoForm
-      ? "由自動建立之 Google Form 自動統計（請於表單查看／管理回覆）"
-      : (state.editHasRegFormula ? "由 Google Form 公式自動計算（於試算表管理）" : "例如：0");
+    $("fRegistered").placeholder = state.editHasRegFormula
+      ? "由 Google Sheet 純數字公式自動計算（於試算表管理）"
+      : "例如：0";
     $("fPosterUrl").value = isEdit ? (editBooking.posterUrl || "") : "";
     $("fRegUrl").value = isEdit ? (editBooking.regUrl || "") : "";
     $("fSummary").value = isEdit ? (editBooking.summary || "") : "";
 
-    // Show auto-create Google Form toggle ONLY when creating a new booking in Live mode
-    $("autoFormOptionWrap").classList.toggle("is-hidden", isEdit || !isLiveMode());
-    $("fAutoCreateForm").checked = false;
-    $("fRegUrl").disabled = false;
-    $("fRegUrl").placeholder = "https://forms.gle/...";
-
     $("boardFieldsWrap").classList.toggle("is-hidden", !$("fPublishToBoard").checked);
     $("pinFieldWrap").classList.toggle("is-hidden", !state.pinRequired);
-    $("fTeamPin").value = state.settings.teamPin || "";
+    $("fTeamPin").value = getSessionPin();
 
     const initSessions = isEdit
       ? [
@@ -968,9 +1041,8 @@
     const editId = $("editBookingId").value.trim();
     const isEdit = Boolean(editId);
     const sessions = collectFormSessions();
-    const autoCreateForm = !isEdit && $("fPublishToBoard").checked && $("fAutoCreateForm").checked;
     const posterRaw = $("fPosterUrl").value.trim();
-    const regRaw = autoCreateForm ? "" : $("fRegUrl").value.trim();
+    const regRaw = $("fRegUrl").value.trim();
     if (posterRaw && !Logic.isSafeHttpUrl(posterRaw)) {
       errBox.textContent = "活動海報連結必須為 http:// 或 https:// 網址";
       errBox.classList.remove("is-hidden");
@@ -987,7 +1059,6 @@
       staff: $("fStaff").value.trim(),
       category: $("fCategory").value,
       publishToBoard: $("fPublishToBoard").checked,
-      autoCreateForm,
       capacity: $("fCapacity").value.trim(),
       registered: $("fRegistered").value.trim(),
       registeredDirty: isEdit ? (!state.editHasRegFormula && $("fRegistered").value.trim() !== state.editRegisteredOriginal) : true,
@@ -1021,7 +1092,7 @@
     }
 
     state.settings.lastStaff = payload.staff;
-    if (pin) state.settings.teamPin = pin;
+    if (pin) setSessionPin(pin);
     saveSettings();
 
     // Demo mode (localStorage)
@@ -1143,8 +1214,7 @@
 
       if (!resp.ok) {
         if (resp.code === "UNAUTHORIZED") {
-          state.settings.teamPin = "";
-          saveSettings();
+          setSessionPin("");
           $("fTeamPin").value = "";
         }
         errBox.textContent = resp.message || "提交失敗，請重試";
@@ -1163,32 +1233,13 @@
       closeBookingModal();
       renderAll();
 
-      const hasFolder = Boolean(resp.posterFolderCreated && resp.posterFolderUrl && Logic.isSafeHttpUrl(resp.posterFolderUrl));
-      const hasForm = Boolean(resp.formCreated && resp.formEditUrl && Logic.isSafeHttpUrl(resp.formEditUrl));
-      const hasRegUrl = Boolean(resp.formCreated && resp.regUrl && Logic.isSafeHttpUrl(resp.regUrl));
-
-      if (hasFolder || hasForm) {
+      if (resp.posterFolderCreated && resp.posterFolderUrl && Logic.isSafeHttpUrl(resp.posterFolderUrl)) {
         $("posterBannerTitle").textContent = payload.title;
-        const parts = [];
-        if (hasFolder) parts.push("已建立專屬海報資料夾（放入海報後每 5 分鐘自動上看板）");
-        if (hasForm) parts.push("已自動生成街坊報名 Google Form（1–4 人同行，滿額自動截龍）");
-        $("posterBannerSub").textContent = parts.join("；") + "。";
-
-        $("btnOpenPosterFolder").classList.toggle("is-hidden", !hasFolder);
-        if (hasFolder) $("btnOpenPosterFolder").href = resp.posterFolderUrl;
-
-        $("btnOpenFormAdmin").classList.toggle("is-hidden", !hasForm);
-        if (hasForm) $("btnOpenFormAdmin").href = resp.formEditUrl;
-
-        state.lastBannerRegUrl = hasRegUrl ? resp.regUrl : "";
-        $("btnCopyRegUrlFromBanner").classList.toggle("is-hidden", !hasRegUrl);
-
+        $("btnOpenPosterFolder").href = resp.posterFolderUrl;
         $("posterSuccessBanner").classList.remove("is-hidden");
-        const warnText = [resp.posterFolderWarning, resp.formWarning].filter(Boolean).join("；");
-        showToast(warnText ? `預約已儲存（提醒：${warnText}）` : "預約成功！已自動建立資源並同步活動看板。");
-      } else if (resp.posterFolderWarning || resp.formWarning) {
-        const warnText = [resp.posterFolderWarning, resp.formWarning].filter(Boolean).join("；");
-        showToast(`預約已儲存，但自動建立失敗：${warnText}`);
+        showToast("預約成功！已自動建立海報資料夾並同步活動看板。");
+      } else if (resp.posterFolderWarning) {
+        showToast(`預約已儲存，但自動開海報資料夾失敗：${resp.posterFolderWarning}`);
       } else {
         showToast(isEdit ? "已更新預約並自動同步活動看板！" : "預約成功！已寫入總表並同步活動看板。");
       }
@@ -1244,10 +1295,6 @@
     if (groupFolderUrl && Logic.isSafeHttpUrl(groupFolderUrl)) {
       rows.push(["海報資料夾", `<a class="btn btn-sm btn-primary" href="${escapeHtml(groupFolderUrl)}" target="_blank" rel="noopener noreferrer">📂 打開海報資料夾上載海報</a>`]);
     }
-    const groupFormEditUrl = b.formEditUrl || (groupSiblings.find((s) => s.formEditUrl) || {}).formEditUrl || "";
-    if (groupFormEditUrl && Logic.isSafeHttpUrl(groupFormEditUrl)) {
-      rows.push(["報名表後台", `<a class="btn btn-sm btn-ghost" href="${escapeHtml(groupFormEditUrl)}" target="_blank" rel="noopener noreferrer">📋 查看報名名單 / 管理表單</a>`]);
-    }
     if (b.posterUrl && Logic.isSafeHttpUrl(b.posterUrl)) {
       rows.push(["海報連結", `<a href="${escapeHtml(b.posterUrl)}" target="_blank" rel="noopener noreferrer">${escapeHtml(b.posterUrl)}</a>`]);
     }
@@ -1282,7 +1329,7 @@
       : `確定取消「${b.title}」（${b.date} ${b.startTime}-${b.endTime}，${b.room}）？`;
     if (!window.confirm(confirmMsg)) return;
 
-    let pin = state.settings.teamPin || "";
+    let pin = getSessionPin();
     if (isLiveMode() && state.pinRequired && !pin) {
       pin = window.prompt("請輸入團隊存取碼 (Team PIN)：") || "";
       if (!pin.trim()) return;
@@ -1313,16 +1360,12 @@
       });
       if (!resp.ok) {
         if (resp.code === "UNAUTHORIZED") {
-          state.settings.teamPin = "";
-          saveSettings();
+          setSessionPin("");
         }
         showToast(resp.message || "取消失敗");
         return;
       }
-      if (pin) {
-        state.settings.teamPin = pin;
-        saveSettings();
-      }
+      if (pin) setSessionPin(pin);
       if (Array.isArray(resp.bookings)) state.bookings = resp.bookings;
       closeDetailModal();
       renderAll();
@@ -1402,6 +1445,7 @@
 
     if (!url) {
       state.settings.apiUrl = "";
+      setSessionPin("");
       saveSettings();
       refreshShareLinkBox();
       msgEl.classList.add("is-ok");
@@ -1424,14 +1468,20 @@
       const data = await res.json();
       if (!data || !data.ok) throw new Error((data && data.message) || "回傳格式異常");
 
+      const urlChanged = state.settings.apiUrl !== url;
       state.settings.apiUrl = url;
+      if (urlChanged) setSessionPin("");
       saveSettings();
       refreshShareLinkBox();
       $("posterSuccessBanner").classList.add("is-hidden");
       applyLoadedPayload(data);
       renderAll();
       msgEl.classList.add("is-ok");
-      msgEl.textContent = `✅ 連線成功！已讀取 ${(data.config && data.config.rooms || []).join("、")}（共 ${(data.bookings || []).length} 筆紀錄）。`;
+      if (data.locked) {
+        msgEl.textContent = "✅ 連線成功！此總表已啟用團隊存取碼保護，按「完成」關閉設定後輸入存取碼即可查看日程。";
+      } else {
+        msgEl.textContent = `✅ 連線成功！已讀取 ${(data.config && data.config.rooms || []).join("、")}（共 ${(data.bookings || []).length} 筆紀錄）。`;
+      }
     } catch (err) {
       msgEl.classList.add("is-error");
       msgEl.textContent = `❌ 連線失敗：${err.message || err}（請確認部署時「誰可以存取」已選「所有人」）。`;
@@ -1440,7 +1490,7 @@
 
   async function handleCopyAppsScript() {
     try {
-      const res = await fetch("./apps-script/Code.gs?v=3", { cache: "no-store" });
+      const res = await fetch("./apps-script/Code.gs?v=4", { cache: "no-store" });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const text = await res.text();
       await navigator.clipboard.writeText(text);
@@ -1450,10 +1500,44 @@
     }
   }
 
+  async function handleUnlockPin(e) {
+    e.preventDefault();
+    if (!isLiveMode() || state.isSubmitting) return;
+    const pin = ($("pinGateInput").value || "").trim();
+    const errEl = $("pinGateError");
+    errEl.classList.add("is-hidden");
+    if (!pin) return;
+
+    state.isSubmitting = true;
+    const btn = $("btnUnlockPin");
+    btn.disabled = true;
+    btn.textContent = "驗證中...";
+    try {
+      const resp = await postToAppsScript({ action: "list", pin });
+      if (!resp.ok) {
+        errEl.textContent = resp.message || "團隊存取碼不正確";
+        errEl.classList.remove("is-hidden");
+        return;
+      }
+      setSessionPin(pin);
+      $("pinGateInput").value = "";
+      applyLoadedPayload(resp);
+      renderAll();
+      showToast("🔓 已解鎖活動室日程（關閉分頁後自動清除密碼）");
+    } catch (err) {
+      errEl.textContent = `連線失敗：${err.message || err}`;
+      errEl.classList.remove("is-hidden");
+    } finally {
+      state.isSubmitting = false;
+      btn.disabled = false;
+      btn.textContent = "🔓 解鎖查看日程";
+    }
+  }
+
   async function handleScanPosters() {
     if (!isLiveMode() || state.isSubmitting) return;
 
-    let pin = state.settings.teamPin || "";
+    let pin = getSessionPin();
     if (state.pinRequired && !pin) {
       pin = window.prompt("請輸入團隊存取碼 (Team PIN) 以掃描海報資料夾：") || "";
       if (!pin.trim()) return;
@@ -1474,29 +1558,22 @@
       const resp = await postToAppsScript({ action: "scanPosters", pin });
       if (!resp.ok) {
         if (resp.code === "UNAUTHORIZED") {
-          state.settings.teamPin = "";
-          saveSettings();
+          setSessionPin("");
         }
         showToast(resp.message || "掃描海報失敗");
         return;
       }
-      if (pin) {
-        state.settings.teamPin = pin;
-        saveSettings();
-      }
+      if (pin) setSessionPin(pin);
       if (Array.isArray(resp.bookings)) {
         state.bookings = resp.bookings;
         renderAll();
       }
-      const msgParts = [];
-      if (resp.updatedGroups > 0) msgParts.push(`${resp.updatedGroups} 個活動海報`);
-      if (resp.updatedForms > 0) msgParts.push(`${resp.updatedForms} 份報名表人數`);
-      if (msgParts.length > 0) {
-        showToast(`✅ 已自動更新：${msgParts.join("、")}，並同步至活動看板！`);
+      if (resp.updatedGroups > 0) {
+        showToast(`✅ 偵測到 ${resp.updatedGroups} 個活動海報更新，已自動寫入總表及活動看板！`);
       } else if (Array.isArray(resp.warnings) && resp.warnings.length > 0) {
         showToast(`⚠️ ${resp.warnings[0]}`);
       } else {
-        showToast(`已掃描 ${resp.scannedGroups || 0} 個海報夾及 ${resp.scannedForms || 0} 份報名表，全部已係最新狀態。`);
+        showToast(`已掃描 ${resp.scannedGroups || 0} 個海報資料夾，全部已係最新狀態。`);
       }
     } catch (err) {
       showToast(`掃描失敗：${err.message || err}`);
@@ -1515,13 +1592,19 @@
     $("btnNewBooking").addEventListener("click", () => openBookingModal());
     $("btnScanPosters").addEventListener("click", handleScanPosters);
     $("btnScanNowFromBanner").addEventListener("click", handleScanPosters);
-    $("btnCopyRegUrlFromBanner").addEventListener("click", async () => {
-      if (!state.lastBannerRegUrl) return;
-      try {
-        await navigator.clipboard.writeText(state.lastBannerRegUrl);
-        showToast("✅ 已複製街坊報名 Google Form 連結！");
-      } catch {}
+    $("btnLockSession").addEventListener("click", () => {
+      setSessionPin("");
+      state.isLocked = true;
+      state.bookings = [];
+      $("posterSuccessBanner").classList.add("is-hidden");
+      $("btnScanPosters").classList.add("is-hidden");
+      $("btnLockSession").classList.add("is-hidden");
+      $("btnNewBooking").classList.add("is-hidden");
+      updateModeHeader("已手動鎖定 · 請重新輸入團隊存取碼");
+      renderAll();
+      showToast("🔒 已清除本頁密碼並鎖定日程");
     });
+    $("pinGateForm").addEventListener("submit", handleUnlockPin);
     $("btnDismissPosterBanner").addEventListener("click", () => $("posterSuccessBanner").classList.add("is-hidden"));
     $("btnRefresh").addEventListener("click", () => fetchLiveData());
     $("btnSettings").addEventListener("click", openSettingsModal);
@@ -1622,21 +1705,6 @@
     $("fPublishToBoard").addEventListener("change", () => {
       const on = $("fPublishToBoard").checked;
       $("boardFieldsWrap").classList.toggle("is-hidden", !on);
-      if (!on) {
-        $("fAutoCreateForm").checked = false;
-        $("fRegUrl").disabled = false;
-      }
-    });
-
-    $("fAutoCreateForm").addEventListener("change", () => {
-      const auto = $("fAutoCreateForm").checked;
-      $("fRegUrl").disabled = auto;
-      if (auto) {
-        $("fRegUrl").value = "";
-        $("fRegUrl").placeholder = "系統會自動生成 Google Form 並填入連結";
-      } else {
-        $("fRegUrl").placeholder = "https://forms.gle/...";
-      }
     });
 
     $("fCategory").addEventListener("change", () => {

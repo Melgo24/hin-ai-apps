@@ -1,13 +1,12 @@
 /**
- * 青發街簡約公屋 — 活動室預約及活動看板一體化後台 (Google Apps Script)
+ * 青發街簡約公屋 — 活動室預約及活動看板一體化後台 (Google Apps Script — 零街坊私隱強化版)
  * ----------------------------------------------------------------------
- * 功能：
- * 1. 直接貼入現有「活動列表」Google 試算表，執行 setupWorkbook() 會：
- *    - 100% 保留原有第 1 個活動看板分頁（含所有手動／戶外活動及公式）
- *    - 自動建立「活動室預約」（借房總紀錄）及「設定」（房名／分類／存取碼）分頁
- * 2. 提供免費 Web App API (doGet / doPost)，使用 LockService 嚴格防止多人撞期。
- * 3. 同系列多節活動更新時自動同步標題／海報／報名連結／公開設定至同組場次；
- *    「已報名」採用實時公式參照「活動室預約」並永不誤蓋 Google Form =COUNTA(...) 公式！
+ * 私隱設計原則（PDPO 資料最小化）：
+ * - 本腳本絕不接觸 Google Forms 街坊個人資料（不申請任何表單讀取權限，只處理純數字名額及公開海報連結）。
+ * - 街坊報名表由職員自行於私密 Google 帳戶建立，只將公開報名連結貼入預約表，
+ *   並於「活動室預約」第 K 欄（已報名）放入純數字公式（如 =COUNTA(...) / =SUM(...) / =IMPORTRANGE(...)）自動更新名額。
+ * - 一旦於「設定」分頁填入團隊存取碼 (Team PIN)，doGet 絕不回傳任何預約、同事姓名、內部會議或資料夾連結；
+ *   必須經 POST 驗證 Team PIN 先可載入日程及進行讀寫。
  */
 
 var SHEET_BOOKINGS = "活動室預約";
@@ -18,7 +17,7 @@ var BOOKING_HEADERS = [
   "預約編號", "活動群組編號", "活動名稱", "活動室", "日期",
   "開始時間", "結束時間", "負責同事", "分類", "總名額",
   "已報名", "海報連結", "報名連結", "簡介", "上活動看板",
-  "狀態", "備註", "更新時間", "海報資料夾", "報名表單ID"
+  "狀態", "備註", "更新時間", "海報資料夾"
 ];
 
 var BOARD_HEADERS = [
@@ -38,38 +37,12 @@ function onOpen() {
       .createMenu("🏢 活動室預約系統")
       .addItem("1. 初始化 / 檢查工作表", "setupWorkbook")
       .addItem("2. 立即同步至活動看板分頁", "syncDashboardSheet")
-      .addItem("3. 立即掃描海報及更新報名人數", "scanPosterFolders")
-      .addItem("4. 啟用每 5 分鐘自動偵測海報與滿額截龍", "installPosterScanTrigger")
+      .addItem("3. 立即掃描海報資料夾並更新連結", "scanPosterFolders")
+      .addItem("4. 啟用每 5 分鐘自動偵測海報", "installPosterScanTrigger")
       .addToUi();
   } catch (err) {
     // Non-UI execution context
   }
-}
-
-function getDashboardSheet_(ss) {
-  // 1. Prefer explicitly named "活動列表" or "看板公開表"
-  var namedPreferred = ss.getSheetByName("活動列表") || ss.getSheetByName(SHEET_BOARD);
-  if (namedPreferred) return namedPreferred;
-
-  // 2. Scan all non-system sheets for one with "活動名稱" in A1 (e.g., default "工作表1")
-  var allSheets = (typeof ss.getSheets === "function") ? ss.getSheets() : [];
-  for (var i = 0; i < allSheets.length; i++) {
-    var sh = allSheets[i];
-    var name = sh.getName();
-    if (name === SHEET_BOOKINGS || name === SHEET_SETTINGS) continue;
-    var a1 = sh.getLastRow() > 0 ? String(sh.getRange(1, 1).getValue() || "").trim() : "";
-    if (a1 === "活動名稱") return sh;
-  }
-
-  // 3. Fallback to first empty non-system sheet or create "看板公開表"
-  for (var j = 0; j < allSheets.length; j++) {
-    var sh2 = allSheets[j];
-    var name2 = sh2.getName();
-    if (name2 === SHEET_BOOKINGS || name2 === SHEET_SETTINGS) continue;
-    if (sh2.getLastRow() === 0) return sh2;
-  }
-
-  return ss.insertSheet(SHEET_BOARD);
 }
 
 function ensureSheetColumns_(sheet, minCols) {
@@ -81,6 +54,29 @@ function ensureSheetColumns_(sheet, minCols) {
       }
     }
   } catch (e) {}
+}
+
+function getDashboardSheet_(ss) {
+  var namedPreferred = ss.getSheetByName("活動列表") || ss.getSheetByName(SHEET_BOARD);
+  if (namedPreferred) return namedPreferred;
+
+  var allSheets = (typeof ss.getSheets === "function") ? ss.getSheets() : [];
+  for (var i = 0; i < allSheets.length; i++) {
+    var sh = allSheets[i];
+    var name = sh.getName();
+    if (name === SHEET_BOOKINGS || name === SHEET_SETTINGS) continue;
+    var a1 = sh.getLastRow() > 0 ? String(sh.getRange(1, 1).getValue() || "").trim() : "";
+    if (a1 === "活動名稱") return sh;
+  }
+
+  for (var j = 0; j < allSheets.length; j++) {
+    var sh2 = allSheets[j];
+    var name2 = sh2.getName();
+    if (name2 === SHEET_BOOKINGS || name2 === SHEET_SETTINGS) continue;
+    if (sh2.getLastRow() === 0) return sh2;
+  }
+
+  return ss.insertSheet(SHEET_BOARD);
 }
 
 function setupWorkbook() {
@@ -119,25 +115,17 @@ function setupWorkbook() {
     bookingSheet.setColumnWidth(6, 85);
     bookingSheet.setColumnWidth(7, 85);
     bookingSheet.setColumnWidth(8, 100);
-    // Keep Date & Time columns formatted as plain text to avoid 1899 LMT time drift
     try {
       bookingSheet.getRange(2, 5, 500, 3).setNumberFormat("@");
     } catch (e) {}
   } else {
-    // Upgrade existing 18/19-column sheet cleanly to include Column 19 (海報資料夾) and Column 20 (報名表單ID)
-    var upgradeCols = [
-      { col: 19, title: "海報資料夾" },
-      { col: 20, title: "報名表單ID" }
-    ];
-    for (var uc = 0; uc < upgradeCols.length; uc++) {
-      var hdrVal = String(bookingSheet.getRange(1, upgradeCols[uc].col).getValue() || "").trim();
-      if (!hdrVal) {
-        var hdrCell = bookingSheet.getRange(1, upgradeCols[uc].col);
-        hdrCell.setValue(upgradeCols[uc].title);
-        hdrCell.setFontWeight("bold");
-        hdrCell.setBackground("#1E3A5F");
-        hdrCell.setFontColor("#FFFFFF");
-      }
+    var col19Hdr = String(bookingSheet.getRange(1, 19).getValue() || "").trim();
+    if (!col19Hdr) {
+      var c19 = bookingSheet.getRange(1, 19);
+      c19.setValue("海報資料夾");
+      c19.setFontWeight("bold");
+      c19.setBackground("#1E3A5F");
+      c19.setFontColor("#FFFFFF");
     }
   }
 
@@ -151,22 +139,20 @@ function setupWorkbook() {
       ["項目", "設定值", "說明"],
       ["活動室名稱（逗號分隔）", DEFAULT_ROOMS.join(", "), "可自由改名，系統會自動套用"],
       ["活動分類（逗號分隔）", DEFAULT_CATEGORIES.join(", "), "預約表單下拉分類選項"],
-      ["團隊存取碼（留空免填）", "", "如填入例如 2026，同事提交／修改／取消預約時需輸入此碼"],
-      ["海報主資料夾（貼上 Drive 連結或 ID，留空停用）", "", "貼入共用資料夾連結後，新公開活動會自動建立子資料夾並每 5 分鐘自動偵測海報寫入總表"],
-      ["使用提示", "系統會自動將「上活動看板=是」嘅預約同步至活動看板分頁，並保留原有手動／戶外活動。", "請只發佈第 1 個活動看板分頁為 CSV，切勿公開「活動室預約」"]
+      ["團隊存取碼（強烈建議填寫）", "", "填入密碼後，同事打開預約頁及修改／預約皆須先驗證此碼，防止外人查閱內部日程"],
+      ["海報主資料夾（貼上 Drive 連結或 ID，留空停用）", "", "只放公開宣傳海報，切勿放街坊報名表單；主資料夾請設為「受限制」，只加授權職員電郵"],
+      ["使用提示", "請確保本試算表共用權限為「受限制」，只將第 1 個活動看板分頁「發佈到網絡 (CSV)」！", "已報名人數請於活動室預約第 K 欄填純數字公式（如 =COUNTA(...) 或 =IMPORTRANGE(...)）"]
     ];
     settingsSheet.getRange(1, 1, defaultRows.length, 3).setValues(defaultRows);
     styleHeaderRow_(settingsSheet, 3, "#334155");
     settingsSheet.setFrozenRows(1);
     settingsSheet.setColumnWidth(1, 220);
     settingsSheet.setColumnWidth(2, 340);
-    settingsSheet.setColumnWidth(3, 400);
-    // Keep PIN cell formatted as plain text so leading zeros (e.g. 0202) are preserved
+    settingsSheet.setColumnWidth(3, 420);
     try {
       settingsSheet.getRange(4, 2).setNumberFormat("@");
     } catch (e) {}
   } else {
-    // Migrate existing 設定 tab if it does not yet have the 海報主資料夾 setting row
     var existingSettingKeys = settingsSheet.getRange(1, 1, settingsSheet.getLastRow(), 1).getValues();
     var hasPosterSetting = false;
     for (var sk = 0; sk < existingSettingKeys.length; sk++) {
@@ -179,7 +165,7 @@ function setupWorkbook() {
       settingsSheet.appendRow([
         "海報主資料夾（貼上 Drive 連結或 ID，留空停用）",
         "",
-        "貼入共用資料夾連結後，新公開活動會自動建立子資料夾並每 5 分鐘自動偵測海報寫入總表"
+        "只放公開宣傳海報，切勿放街坊報名表單；主資料夾請設為「受限制」，只加授權職員電郵"
       ]);
     }
   }
@@ -216,12 +202,8 @@ function pad2_(n) {
 function formatDateCell_(val, displayVal, tz) {
   var disp = String(displayVal == null ? "" : displayVal).trim().replace(/\//g, "-");
   var dm = disp.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
-  if (dm) {
-    return dm[1] + "-" + pad2_(dm[2]) + "-" + pad2_(dm[3]);
-  }
-  if (val instanceof Date) {
-    return Utilities.formatDate(val, tz || "Asia/Hong_Kong", "yyyy-MM-dd");
-  }
+  if (dm) return dm[1] + "-" + pad2_(dm[2]) + "-" + pad2_(dm[3]);
+  if (val instanceof Date) return Utilities.formatDate(val, tz || "Asia/Hong_Kong", "yyyy-MM-dd");
   var s = String(val == null ? "" : val).trim().replace(/\//g, "-");
   var m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
   if (!m) return s;
@@ -229,15 +211,10 @@ function formatDateCell_(val, displayVal, tz) {
 }
 
 function formatTimeCell_(val, displayVal, tz) {
-  // Prefer display string first to avoid Google Sheets 1899-12-30 historical LMT (~23 min) drift!
   var disp = String(displayVal == null ? "" : displayVal).trim();
   var dm = disp.match(/^(\d{1,2}):(\d{2})/);
-  if (dm) {
-    return pad2_(dm[1]) + ":" + dm[2];
-  }
-  if (val instanceof Date) {
-    return Utilities.formatDate(val, tz || "Asia/Hong_Kong", "HH:mm");
-  }
+  if (dm) return pad2_(dm[1]) + ":" + dm[2];
+  if (val instanceof Date) return Utilities.formatDate(val, tz || "Asia/Hong_Kong", "HH:mm");
   var s = String(val == null ? "" : val).trim();
   var m = s.match(/^(\d{1,2}):(\d{2})/);
   if (!m) return s;
@@ -376,8 +353,7 @@ function readBookings_() {
       status: String(r[15] || "").trim() || "已確認",
       note: String(r[16] || "").trim(),
       updatedAt: r[17] instanceof Date ? Utilities.formatDate(r[17], tz, "yyyy-MM-dd HH:mm:ss") : String(r[17] || "").trim(),
-      posterFolderUrl: sanitizeSafeUrl_(r[18]),
-      formId: String(r[19] || "").trim()
+      posterFolderUrl: sanitizeSafeUrl_(r[18])
     });
   }
   return list;
@@ -427,6 +403,7 @@ function isSystemSyncMarker_(marker, knownGroupMap) {
 function syncDashboardSheet() {
   var ss = SpreadsheetApp.getActiveSpreadsheet();
   var boardSheet = getDashboardSheet_(ss);
+  ensureSheetColumns_(boardSheet, BOARD_SYNC_COL);
 
   var allBookings = readBookings_();
   var knownGroupMap = {};
@@ -461,7 +438,6 @@ function syncDashboardSheet() {
     });
 
     var lead = items[0];
-    // Prefer the row that holds a live Google Form formula (or non-empty registered/capacity) for quota linkage
     var quotaSource = lead;
     for (var q = 0; q < items.length; q++) {
       if (items[q].hasRegisteredFormula) { quotaSource = items[q]; break; }
@@ -506,6 +482,7 @@ function syncDashboardSheet() {
       timeCell = "";
     }
 
+    // Pull pure quota numbers via live formula reference to 活動室預約 (zero resident PII!)
     var quotaRow = quotaSource.rowNumber;
     var capFormula = "=IF('" + SHEET_BOOKINGS + "'!J" + quotaRow + "=\"\",\"\",'" + SHEET_BOOKINGS + "'!J" + quotaRow + ")";
     var regFormula = "=IF('" + SHEET_BOOKINGS + "'!K" + quotaRow + "=\"\",\"\",'" + SHEET_BOOKINGS + "'!K" + quotaRow + ")";
@@ -533,7 +510,6 @@ function syncDashboardSheet() {
     return x.sortKey.localeCompare(y.sortKey);
   });
 
-  // Non-destructive sync: NEVER call clearContents() on whole sheet (preserves columns M+ & prevents wipe on error!)
   var fullHeader = BOARD_HEADERS.concat([BOARD_SYNC_HEADER]);
   var manualRows = [];
   var oldLastRow = boardSheet.getLastRow();
@@ -572,7 +548,6 @@ function syncDashboardSheet() {
   }
 
   var outRows = [headerRow].concat(manualRows).concat(entries.map(function (e) { return e.row; }));
-  // Write columns A..L atomically first; only clear leftover trailing rows in columns A..L
   boardSheet.getRange(1, 1, outRows.length, BOARD_SYNC_COL).setValues(outRows);
   if (oldLastRow > outRows.length) {
     boardSheet.getRange(outRows.length + 1, 1, oldLastRow - outRows.length, BOARD_SYNC_COL).clearContent();
@@ -673,11 +648,8 @@ function scanPosterFoldersInternal_(ss) {
   var tz = getTz_(ss);
   var nowDt = new Date();
   var nowStamp = Utilities.formatDate(nowDt, tz, "yyyy-MM-dd HH:mm:ss");
-  // Skip completed past events older than yesterday to stay well within Google Drive daily quota & 6-min timeout
-  var cutoffDt = new Date(nowDt.getTime() - 24 * 60 * 60 * 1000);
-  var cutoffIso = Utilities.formatDate(cutoffDt, tz, "yyyy-MM-dd");
+  var cutoffIso = Utilities.formatDate(new Date(nowDt.getTime() - 24 * 60 * 60 * 1000), tz, "yyyy-MM-dd");
 
-  // Group ALL active public sessions FIRST so sibling sessions lacking posterFolderUrl stay synchronized
   var all = readBookings_().filter(function (b) {
     return isActiveStatus_(b.status) && b.publishToBoard;
   });
@@ -700,8 +672,6 @@ function scanPosterFoldersInternal_(ss) {
 
   for (var g = 0; g < groupOrder.length; g++) {
     var items = groups[groupOrder[g]];
-
-    // Find folderUrl across ANY session in the group
     var folderUrl = "";
     var latestDate = "";
     var currentPoster = "";
@@ -712,13 +682,11 @@ function scanPosterFoldersInternal_(ss) {
     }
 
     if (!folderUrl) continue;
-    // Skip past/completed event groups (latest session date < yesterday)
     if (latestDate && latestDate < cutoffIso) continue;
 
     var folderId = extractDriveFolderId_(folderUrl);
     if (!folderId) continue;
 
-    // Skip if colleague manually pasted a non-Drive external poster URL (e.g., Canva)
     var isExternalManualPoster = Boolean(currentPoster && currentPoster.indexOf("drive.google.com") === -1);
     if (isExternalManualPoster) continue;
 
@@ -740,7 +708,6 @@ function scanPosterFoldersInternal_(ss) {
       }
 
       if (!newestFile) {
-        // If previously linked Drive poster was deleted/trashed, clear the dead link so TV QR doesn't break
         if (currentPoster && currentPoster.indexOf("drive.google.com") !== -1) {
           for (var cIdx = 0; cIdx < items.length; cIdx++) {
             bookingSheet.getRange(items[cIdx].rowNumber, 12).setValue("");
@@ -754,7 +721,6 @@ function scanPosterFoldersInternal_(ss) {
       var foundUrl = sanitizeSafeUrl_(newestFile.getUrl());
       if (!foundUrl) continue;
 
-      // Check if every session in the group already has this exact poster URL & folder URL
       var needsWrite = false;
       for (var ck = 0; ck < items.length; ck++) {
         if (items[ck].posterUrl !== foundUrl || items[ck].posterFolderUrl !== folderUrl) {
@@ -764,11 +730,11 @@ function scanPosterFoldersInternal_(ss) {
       }
       if (!needsWrite) continue;
 
-      // Ensure seniors scanning the TV QR code can view the poster without "Request Access"
+      // Grant VIEW-only link access strictly to the individual poster image/PDF (NOT the folder!)
       try {
         newestFile.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
       } catch (shareErr) {
-        warnings.push("無法自動設定海報分享權限（" + items[0].title + "）：請確認資料夾已開啓「任何知道連結的人可檢視」");
+        warnings.push("無法自動設定海報公開檢視權限（" + items[0].title + "）：請手動將該海報圖片設為「任何知道連結的人可檢視」");
       }
 
       for (var k = 0; k < items.length; k++) {
@@ -791,206 +757,6 @@ function scanPosterFoldersInternal_(ss) {
   return { scannedGroups: scannedGroups, updatedGroups: updatedGroups, warnings: warnings };
 }
 
-function createEventRegistrationForm_(opts) {
-  if (typeof FormApp === "undefined") {
-    return { ok: false, formId: "", publishedUrl: "", editUrl: "", error: "FormApp 不可用" };
-  }
-  try {
-    var cleanTitle = String(opts.title || "").replace(/^'+/, "").trim() || "社區活動";
-    var form = FormApp.create("【活動報名】" + cleanTitle);
-
-    var sessionLines = (opts.sessions || []).map(function (s) {
-      var t = s.startTime && s.endTime ? (s.startTime + " - " + s.endTime) : (s.startTime || "");
-      return "・" + s.date + " " + t + "（" + s.room + "）" + (s.note ? (" " + s.note) : "");
-    });
-    var descParts = [];
-    if (sessionLines.length) {
-      descParts.push("活動日期及地點：\n" + sessionLines.join("\n"));
-    }
-    if (Number(opts.capacity) > 0) {
-      descParts.push("名額上限：" + opts.capacity + " 人（額滿即止）");
-    }
-    if (opts.summary) {
-      descParts.push("活動簡介：" + String(opts.summary).replace(/^'+/, ""));
-    }
-    descParts.push("如有查詢，歡迎聯絡青發街簡約公屋辦事處。");
-    form.setDescription(descParts.join("\n\n"));
-
-    // Allow public/senior access without forcing Workspace login or Google sign-in
-    try { if (typeof form.setRequireLogin === "function") form.setRequireLogin(false); } catch (e1) {}
-    try { if (typeof form.setCollectEmail === "function") form.setCollectEmail(false); } catch (e2) {}
-    try { if (typeof form.setLimitOneResponsePerUser === "function") form.setLimitOneResponsePerUser(false); } catch (e3) {}
-
-    form.addTextItem().setTitle("中文姓名／稱呼").setRequired(true);
-    form.addTextItem().setTitle("聯絡電話").setRequired(true);
-    form.addTextItem().setTitle("座數及單位（例如：3座 1205室）").setRequired(true);
-    form.addMultipleChoiceItem()
-      .setTitle("參加人數（連同自己在內）")
-      .setChoiceValues(["1人", "2人", "3人", "4人"])
-      .setRequired(true);
-    form.addParagraphTextItem().setTitle("備註／特別需要（選填，如輪椅、同行長者等）").setRequired(false);
-
-    form.setConfirmationMessage("感謝報名！我們已收到你的登記資料，請記下活動日期及時間並準時出席。");
-
-    var formId = form.getId();
-    var moveWarning = "";
-    // Move created Google Form into the event's Drive subfolder if available
-    if (opts.destFolderId && typeof DriveApp !== "undefined") {
-      try {
-        var destFolder = DriveApp.getFolderById(opts.destFolderId);
-        var formFile = DriveApp.getFileById(formId);
-        if (typeof formFile.moveTo === "function") {
-          formFile.moveTo(destFolder);
-        }
-      } catch (moveErr) {
-        moveWarning = "報名表已建立，但未能移入活動資料夾（仍可於 Google Drive 存取）";
-      }
-    }
-
-    return {
-      ok: true,
-      formId: formId,
-      publishedUrl: sanitizeSafeUrl_(form.getPublishedUrl()),
-      editUrl: sanitizeSafeUrl_(form.getEditUrl()),
-      warning: moveWarning,
-      error: ""
-    };
-  } catch (err) {
-    return { ok: false, formId: "", publishedUrl: "", editUrl: "", error: String(err && err.message || err) };
-  }
-}
-
-function parseResponseHeadcount_(formResponse) {
-  try {
-    var itemResponses = formResponse.getItemResponses();
-    for (var i = 0; i < itemResponses.length; i++) {
-      var qTitle = String(itemResponses[i].getItem().getTitle() || "");
-      if (qTitle.indexOf("參加人數") !== -1 || qTitle.indexOf("人數") !== -1) {
-        var rawAns = String(itemResponses[i].getResponse() || "").trim();
-        var m = rawAns.match(/(\d+)/);
-        if (m) {
-          var n = Number(m[1]);
-          if (n >= 1 && n <= 20) return n;
-        }
-      }
-    }
-  } catch (err) {
-    // Fallback to 1
-  }
-  return 1;
-}
-
-function syncSingleFormGroup_(formId, items, bookingSheet, nowStamp) {
-  var form = FormApp.openById(formId);
-  var responses = form.getResponses();
-  var totalHeadcount = 0;
-  for (var r = 0; r < responses.length; r++) {
-    totalHeadcount += parseResponseHeadcount_(responses[r]);
-  }
-
-  var capNum = 0;
-  for (var c = 0; c < items.length; c++) {
-    var parsedCap = Number(items[c].capacity);
-    if (parsedCap > 0) { capNum = parsedCap; break; }
-  }
-
-  var updatedCount = false;
-  var headStr = String(totalHeadcount);
-  for (var i = 0; i < items.length; i++) {
-    // Never overwrite a manual Google Sheet formula in column K
-    if (items[i].hasRegisteredFormula) continue;
-    if (String(items[i].registered || "") !== headStr) {
-      bookingSheet.getRange(items[i].rowNumber, 11).setValue(headStr);
-      bookingSheet.getRange(items[i].rowNumber, 18).setValue(nowStamp);
-      updatedCount = true;
-    }
-  }
-
-  // Auto-close at capacity / auto-reopen when capacity raised or removed (capNum === 0)
-  var statusChanged = false;
-  var accepting = form.isAcceptingResponses();
-  if (capNum > 0) {
-    if (totalHeadcount >= capNum && accepting) {
-      form.setAcceptingResponses(false);
-      form.setCustomClosedFormMessage("感謝街坊支持！本活動名額已滿（" + totalHeadcount + "/" + capNum + "），如有查詢請聯絡青發街辦事處。");
-      statusChanged = true;
-    } else if (totalHeadcount < capNum && !accepting) {
-      form.setAcceptingResponses(true);
-      statusChanged = true;
-    }
-  } else if (!accepting) {
-    // Capacity limit removed (unlimited) on an active published event -> re-open form!
-    form.setAcceptingResponses(true);
-    statusChanged = true;
-  }
-
-  return { headcount: totalHeadcount, updatedCount: updatedCount, statusChanged: statusChanged };
-}
-
-function syncFormResponsesInternal_(ss) {
-  if (typeof FormApp === "undefined") {
-    return { scannedForms: 0, updatedForms: 0, closedForms: 0, warnings: [] };
-  }
-  var bookingSheet = ss.getSheetByName(SHEET_BOOKINGS);
-  if (!bookingSheet || bookingSheet.getLastRow() < 2) {
-    return { scannedForms: 0, updatedForms: 0, closedForms: 0, warnings: [] };
-  }
-
-  var tz = getTz_(ss);
-  var nowDt = new Date();
-  var nowStamp = Utilities.formatDate(nowDt, tz, "yyyy-MM-dd HH:mm:ss");
-  var cutoffIso = Utilities.formatDate(new Date(nowDt.getTime() - 24 * 60 * 60 * 1000), tz, "yyyy-MM-dd");
-
-  // Only sync forms for active AND publicly published events (never reopen unpublished/internal events!)
-  var all = readBookings_().filter(function (b) {
-    return isActiveStatus_(b.status) && b.publishToBoard;
-  });
-
-  var groupOrder = [];
-  var groups = {};
-  for (var i = 0; i < all.length; i++) {
-    var b = all[i];
-    var key = b.groupId || b.id;
-    if (!groups[key]) {
-      groups[key] = [];
-      groupOrder.push(key);
-    }
-    groups[key].push(b);
-  }
-
-  var scannedForms = 0;
-  var updatedForms = 0;
-  var closedForms = 0;
-  var warnings = [];
-
-  for (var g = 0; g < groupOrder.length; g++) {
-    var items = groups[groupOrder[g]];
-    var formId = "";
-    var latestDate = "";
-    for (var m = 0; m < items.length; m++) {
-      if (!formId && items[m].formId) formId = items[m].formId;
-      if (items[m].date && items[m].date > latestDate) latestDate = items[m].date;
-    }
-    if (!formId) continue;
-    if (latestDate && latestDate < cutoffIso) continue;
-
-    scannedForms++;
-    try {
-      var res = syncSingleFormGroup_(formId, items, bookingSheet, nowStamp);
-      if (res.updatedCount) updatedForms++;
-      if (res.statusChanged) closedForms++;
-    } catch (formErr) {
-      warnings.push("同步報名表失敗（" + items[0].title + "）：" + String(formErr && formErr.message || formErr));
-    }
-  }
-
-  if (updatedForms > 0) {
-    syncDashboardSheet();
-  }
-
-  return { scannedForms: scannedForms, updatedForms: updatedForms, closedForms: closedForms, warnings: warnings };
-}
-
 function scanPosterFolders() {
   var lock = LockService.getScriptLock();
   var locked = false;
@@ -1004,14 +770,11 @@ function scanPosterFolders() {
     }
     var ss = SpreadsheetApp.getActiveSpreadsheet();
     var posterRes = scanPosterFoldersInternal_(ss);
-    var formRes = syncFormResponsesInternal_(ss);
     return {
       ok: true,
       scannedGroups: posterRes.scannedGroups,
       updatedGroups: posterRes.updatedGroups,
-      scannedForms: formRes.scannedForms,
-      updatedForms: formRes.updatedForms,
-      warnings: (posterRes.warnings || []).concat(formRes.warnings || [])
+      warnings: posterRes.warnings || []
     };
   } finally {
     if (locked) {
@@ -1022,7 +785,6 @@ function scanPosterFolders() {
 
 function stripInternalFields_(bookings) {
   return bookings.map(function (b) {
-    var fId = b.formId || "";
     return {
       id: b.id,
       groupId: b.groupId,
@@ -1038,8 +800,6 @@ function stripInternalFields_(bookings) {
       hasRegisteredFormula: Boolean(b.hasRegisteredFormula),
       posterUrl: b.posterUrl,
       posterFolderUrl: b.posterFolderUrl || "",
-      formId: fId,
-      formEditUrl: fId ? ("https://docs.google.com/forms/d/" + fId + "/edit#responses") : "",
       regUrl: b.regUrl,
       summary: b.summary,
       publishToBoard: b.publishToBoard,
@@ -1063,13 +823,28 @@ function doGet(e) {
       }
     }
     var settings = readSettings_();
+
+    // SECURITY: When Team PIN is configured, doGet returns ZERO bookings or internal details!
+    if (settings.pin) {
+      return jsonResponse_({
+        ok: true,
+        locked: true,
+        config: {
+          pinRequired: true,
+          posterDriveEnabled: false
+        },
+        bookings: []
+      });
+    }
+
     var bookings = readBookings_();
     return jsonResponse_({
       ok: true,
+      locked: false,
       config: {
         rooms: settings.rooms,
         categories: settings.categories,
-        pinRequired: Boolean(settings.pin),
+        pinRequired: false,
         posterDriveEnabled: Boolean(settings.posterRootFolderId)
       },
       bookings: stripInternalFields_(bookings)
@@ -1101,21 +876,33 @@ function doPost(e) {
       return jsonResponse_({ ok: false, code: "UNAUTHORIZED", message: "團隊存取碼不正確，請向管理員確認。" });
     }
 
+    if (action === "list") {
+      return jsonResponse_({
+        ok: true,
+        locked: false,
+        config: {
+          rooms: settings.rooms,
+          categories: settings.categories,
+          pinRequired: Boolean(settings.pin),
+          posterDriveEnabled: Boolean(settings.posterRootFolderId)
+        },
+        bookings: stripInternalFields_(readBookings_())
+      });
+    }
+
     if (action === "scanposters" || action === "syncall") {
       var scanStats = scanPosterFoldersInternal_(ss);
-      var formStats = syncFormResponsesInternal_(ss);
       return jsonResponse_({
         ok: true,
         scannedGroups: scanStats.scannedGroups,
         updatedGroups: scanStats.updatedGroups,
-        scannedForms: formStats.scannedForms,
-        updatedForms: formStats.updatedForms,
-        warnings: (scanStats.warnings || []).concat(formStats.warnings || []),
+        warnings: scanStats.warnings || [],
         bookings: stripInternalFields_(readBookings_())
       });
     }
 
     var bookingSheet = ss.getSheetByName(SHEET_BOOKINGS);
+    ensureSheetColumns_(bookingSheet, BOOKING_HEADERS.length);
     var existing = readBookings_();
     var nowStamp = Utilities.formatDate(new Date(), tz, "yyyy-MM-dd HH:mm:ss");
 
@@ -1176,45 +963,17 @@ function doPost(e) {
       var posterVal = sanitizeSafeUrl_(p.posterUrl);
       var regUrlVal = sanitizeSafeUrl_(p.regUrl);
 
-      // Auto-create dedicated Google Drive poster subfolder for public events when configured
       var posterFolderUrl = "";
       var posterFolderCreated = false;
       var posterFolderWarning = "";
-      var subFolderId = "";
       if (publishFlag === "是" && settings.posterRootFolderId) {
         var sortedDates = normalized.map(function (x) { return x.date; }).sort();
         var folderRes = createEventPosterFolder_(settings.posterRootFolderId, sortedDates[0], title, staff);
         if (folderRes.ok) {
           posterFolderUrl = folderRes.url;
           posterFolderCreated = true;
-          subFolderId = extractDriveFolderId_(posterFolderUrl);
         } else if (folderRes.error) {
           posterFolderWarning = folderRes.error;
-        }
-      }
-
-      // Auto-create Google Form registration form (with 1-4 headcount) when requested & no manual regUrl given
-      var formId = "";
-      var formEditUrl = "";
-      var formCreated = false;
-      var formWarning = "";
-      if (publishFlag === "是" && Boolean(p.autoCreateForm) && !regUrlVal) {
-        var formRes = createEventRegistrationForm_({
-          title: title,
-          sessions: normalized,
-          capacity: capVal,
-          summary: p.summary || "",
-          destFolderId: subFolderId || settings.posterRootFolderId || ""
-        });
-        if (formRes.ok) {
-          formId = formRes.formId;
-          regUrlVal = formRes.publishedUrl;
-          formEditUrl = formRes.editUrl;
-          formCreated = true;
-          if (formRes.warning) formWarning = formRes.warning;
-          if (!regVal) regVal = "0";
-        } else if (formRes.error) {
-          formWarning = formRes.error;
         }
       }
 
@@ -1241,8 +1000,7 @@ function doPost(e) {
           "已確認",
           item.note,
           nowStamp,
-          posterFolderUrl,
-          formId
+          posterFolderUrl
         ]);
       }
 
@@ -1258,11 +1016,6 @@ function doPost(e) {
         posterFolderUrl: posterFolderUrl,
         posterFolderCreated: posterFolderCreated,
         posterFolderWarning: posterFolderWarning,
-        formId: formId,
-        formCreated: formCreated,
-        formEditUrl: formEditUrl,
-        formWarning: formWarning,
-        regUrl: regUrlVal,
         bookings: stripInternalFields_(readBookings_())
       });
     }
@@ -1308,7 +1061,7 @@ function doPost(e) {
       var uRegUrl = up.regUrl !== undefined ? sanitizeSafeUrl_(up.regUrl) : sanitizeSafeUrl_(found.regUrl);
       var uSummary = up.summary !== undefined ? sanitizeText_(up.summary) : sanitizeText_(found.summary);
 
-      // Only overwrite col 11 (已報名) if user explicitly edited it (registeredDirty === true) AND there is no live sheet formula
+      // Preserve live Google Sheet count formula in col K (已報名) unless manually edited with no formula
       var regRange = bookingSheet.getRange(found.rowNumber, 11);
       var existingFormula = (typeof regRange.getFormula === "function") ? regRange.getFormula() : "";
       var existingRegDisplay = regRange.getValue();
@@ -1317,16 +1070,13 @@ function doPost(e) {
         ? sanitizeNumericCell_(up.registered)
         : (existingFormula || existingRegDisplay);
 
-      // Reuse any existing posterFolderUrl & formId from found OR active siblings
       var uPosterFolder = found.posterFolderUrl || "";
-      var uFormId = found.formId || "";
       var earliestGroupDate = uDate;
       if (found.groupId) {
         for (var sf = 0; sf < existing.length; sf++) {
           var cand = existing[sf];
           if (cand.groupId !== found.groupId || !isActiveStatus_(cand.status)) continue;
           if (!uPosterFolder && cand.posterFolderUrl) uPosterFolder = cand.posterFolderUrl;
-          if (!uFormId && cand.formId) uFormId = cand.formId;
           if (cand.id !== found.id && cand.date && cand.date < earliestGroupDate) earliestGroupDate = cand.date;
         }
       }
@@ -1361,15 +1111,12 @@ function doPost(e) {
         uStatus,
         up.note !== undefined ? sanitizeText_(up.note) : sanitizeText_(found.note),
         nowStamp,
-        uPosterFolder,
-        uFormId
+        uPosterFolder
       ];
 
       bookingSheet.getRange(found.rowNumber, 1, 1, BOOKING_HEADERS.length).setValues([updatedRow]);
       bookingSheet.getRange(found.rowNumber, 5, 1, 3).setNumberFormat("@");
 
-      // Propagate shared event metadata to active sibling sessions in the same multi-session group
-      // so editing Session 2+ always reflects cleanly on 活動列表 without losing sibling formulas!
       if (found.groupId) {
         for (var sibIdx = 0; sibIdx < existing.length; sibIdx++) {
           var sib = existing[sibIdx];
@@ -1399,31 +1146,10 @@ function doPost(e) {
             sib.status,
             sanitizeText_(sib.note),
             nowStamp,
-            uPosterFolder || sib.posterFolderUrl || "",
-            uFormId || sib.formId || ""
+            uPosterFolder || sib.posterFolderUrl || ""
           ];
           bookingSheet.getRange(sib.rowNumber, 1, 1, BOOKING_HEADERS.length).setValues([sibRow]);
           bookingSheet.getRange(sib.rowNumber, 5, 1, 3).setNumberFormat("@");
-        }
-      }
-
-      // Sync Form open/close state on update: close if taken off public board, otherwise sync capacity cutoff!
-      if (uFormId && typeof FormApp !== "undefined") {
-        try {
-          if (uPublish !== "是") {
-            var hiddenForm = FormApp.openById(uFormId);
-            hiddenForm.setAcceptingResponses(false);
-            hiddenForm.setCustomClosedFormMessage("本活動目前暫停公開報名，如有查詢請聯絡青發街辦事處。");
-          } else {
-            var refreshedGroup = readBookings_().filter(function (b) {
-              return isActiveStatus_(b.status) && b.publishToBoard && b.groupId === found.groupId;
-            });
-            if (refreshedGroup.length) {
-              syncSingleFormGroup_(uFormId, refreshedGroup, bookingSheet, nowStamp);
-            }
-          }
-        } catch (reopenErr) {
-          // Non-fatal
         }
       }
 
@@ -1434,7 +1160,6 @@ function doPost(e) {
         posterFolderUrl: uPosterFolder,
         posterFolderCreated: uPosterFolderCreated,
         posterFolderWarning: uPosterFolderWarning,
-        formId: uFormId,
         bookings: stripInternalFields_(readBookings_())
       });
     }
@@ -1443,37 +1168,18 @@ function doPost(e) {
       var cancelId = String(req.bookingId || "").trim();
       var cancelGroupId = String(req.groupId || "").trim();
       var matchedCount = 0;
-      var affectedGroups = {};
 
       for (var c = 0; c < existing.length; c++) {
         var rowItem = existing[c];
         if ((cancelId && rowItem.id === cancelId) || (cancelGroupId && rowItem.groupId === cancelGroupId)) {
           bookingSheet.getRange(rowItem.rowNumber, 16).setValue("已取消");
           bookingSheet.getRange(rowItem.rowNumber, 18).setValue(nowStamp);
-          if (rowItem.groupId) affectedGroups[rowItem.groupId] = true;
           matchedCount++;
         }
       }
 
       if (matchedCount === 0) {
         return jsonResponse_({ ok: false, code: "NOT_FOUND", message: "找不到可取消的預約紀錄。" });
-      }
-
-      // If all sessions of an affected group are now cancelled, auto-close its Google Form!
-      if (typeof FormApp !== "undefined") {
-        var postCancel = readBookings_();
-        Object.keys(affectedGroups).forEach(function (gId) {
-          var stillActive = postCancel.some(function (x) { return x.groupId === gId && isActiveStatus_(x.status); });
-          if (stillActive) return;
-          var anyWithForm = postCancel.find(function (x) { return x.groupId === gId && x.formId; });
-          if (anyWithForm && anyWithForm.formId) {
-            try {
-              var fm = FormApp.openById(anyWithForm.formId);
-              fm.setAcceptingResponses(false);
-              fm.setCustomClosedFormMessage("本活動已取消或更改安排，感謝關注。如有查詢請聯絡青發街辦事處。");
-            } catch (closeErr) {}
-          }
-        });
       }
 
       syncDashboardSheet();
