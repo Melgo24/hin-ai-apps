@@ -1,0 +1,1418 @@
+(function () {
+  "use strict";
+
+  const CFG = window.ROOM_BOOKING_CONFIG || {};
+  const Logic = window.BookingLogic;
+
+  const STORAGE_SETTINGS = "tsingfat_room_booking_settings_v3";
+  const STORAGE_DEMO_DATA = "tsingfat_room_booking_demo_v3";
+  const WEEKDAYS_ZH = ["日", "一", "二", "三", "四", "五", "六"];
+  const APPS_SCRIPT_URL_RE = /^https:\/\/script\.google\.com\/macros\/s\/[a-zA-Z0-9_-]+\/exec(\?.*)?$/i;
+
+  const $ = (id) => document.getElementById(id);
+
+  function escapeHtml(str) {
+    return String(str == null ? "" : str)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+  }
+
+  function todayIso() {
+    return Logic.toIsoDate(new Date());
+  }
+
+  function addDays(iso, days) {
+    const dt = Logic.parseIsoLocal(iso);
+    dt.setDate(dt.getDate() + days);
+    return Logic.toIsoDate(dt);
+  }
+
+  function buildTimeOptions() {
+    const startH = Number(CFG.slotStartHour || 8);
+    const endH = Number(CFG.slotEndHour || 22);
+    const step = Number(CFG.slotStepMin || 30);
+    const out = [];
+    for (let m = startH * 60; m <= endH * 60 + 30; m += step) {
+      if (m >= 24 * 60) break;
+      out.push(Logic.formatMinutes(m));
+    }
+    return out;
+  }
+
+  const TIME_OPTIONS = buildTimeOptions();
+
+  function loadSettings() {
+    const defaults = {
+      apiUrl: String(CFG.appsScriptUrl || "").trim(),
+      rooms: Array.isArray(CFG.defaultRooms) && CFG.defaultRooms.length
+        ? CFG.defaultRooms.slice()
+        : ["東華服務站(3座地下)", "東華三院社區中心(3座地下)"],
+      categories: Array.isArray(CFG.defaultCategories) && CFG.defaultCategories.length ? CFG.defaultCategories.slice() : ["社區活動", "工作坊", "內部會議", "其他"],
+      lastStaff: "",
+      teamPin: ""
+    };
+
+    try {
+      const raw = localStorage.getItem(STORAGE_SETTINGS);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === "object") {
+          if (typeof parsed.apiUrl === "string") defaults.apiUrl = parsed.apiUrl.trim();
+          if (Array.isArray(parsed.rooms) && parsed.rooms.length) defaults.rooms = parsed.rooms;
+          if (typeof parsed.lastStaff === "string") defaults.lastStaff = parsed.lastStaff;
+          if (typeof parsed.teamPin === "string") defaults.teamPin = parsed.teamPin;
+        }
+      }
+    } catch {
+      // Ignore storage error
+    }
+
+    // URL ?api=... overrides local setting ONLY if it is a valid Google Apps Script Web App URL
+    const params = new URLSearchParams(window.location.search);
+    const paramApi = (params.get("api") || "").trim();
+    if (paramApi && APPS_SCRIPT_URL_RE.test(paramApi)) {
+      defaults.apiUrl = paramApi;
+      try {
+        localStorage.setItem(STORAGE_SETTINGS, JSON.stringify(defaults));
+      } catch {}
+    }
+
+    return defaults;
+  }
+
+  function saveSettings() {
+    try {
+      localStorage.setItem(STORAGE_SETTINGS, JSON.stringify(state.settings));
+    } catch {}
+  }
+
+  function buildDemoSeed(rooms) {
+    const rA = rooms[0] || "東華服務站(3座地下)";
+    const rB = rooms[1] || "東華三院社區中心(3座地下)";
+    const base = todayIso();
+    return [
+      {
+        id: "DEMO-1",
+        groupId: "GRP-DEMO-PHONE",
+        title: "長者智能手機實用班",
+        room: rA,
+        date: addDays(base, 1),
+        startTime: "10:00",
+        endTime: "11:30",
+        staff: "阿文",
+        category: "工作坊",
+        capacity: "24",
+        registered: "18",
+        posterUrl: "https://hin-office-events.netlify.app/#poster-phone",
+        regUrl: "https://forms.gle/demo-senior-phone",
+        summary: "兩場教學，歡迎長者帶同手機出席。",
+        publishToBoard: true,
+        status: "已確認",
+        note: "初階班",
+        updatedAt: base + " 09:00:00"
+      },
+      {
+        id: "DEMO-2",
+        groupId: "GRP-DEMO-PHONE",
+        title: "長者智能手機實用班",
+        room: rA,
+        date: addDays(base, 3),
+        startTime: "14:30",
+        endTime: "16:00",
+        staff: "阿文",
+        category: "工作坊",
+        capacity: "24",
+        registered: "18",
+        posterUrl: "https://hin-office-events.netlify.app/#poster-phone",
+        regUrl: "https://forms.gle/demo-senior-phone",
+        summary: "兩場教學，歡迎長者帶同手機出席。",
+        publishToBoard: true,
+        status: "已確認",
+        note: "進階班",
+        updatedAt: base + " 09:00:00"
+      },
+      {
+        id: "DEMO-3",
+        groupId: "GRP-DEMO-MEET",
+        title: "職員每週工作會議",
+        room: rB,
+        date: addDays(base, 1),
+        startTime: "09:30",
+        endTime: "11:00",
+        staff: "IC",
+        category: "內部會議",
+        capacity: "",
+        registered: "",
+        posterUrl: "",
+        regUrl: "",
+        summary: "",
+        publishToBoard: false,
+        status: "已確認",
+        note: "只佔用房期，不上公眾看板",
+        updatedAt: base + " 09:05:00"
+      },
+      {
+        id: "DEMO-4",
+        groupId: "GRP-DEMO-TEA",
+        title: "街坊健康茶聚暨量血壓",
+        room: rB,
+        date: addDays(base, 2),
+        startTime: "14:30",
+        endTime: "16:30",
+        staff: "阿美",
+        category: "社區活動",
+        capacity: "",
+        registered: "",
+        posterUrl: "",
+        regUrl: "https://forms.gle/demo-tea",
+        summary: "費用全免，不設名額上限。",
+        publishToBoard: true,
+        status: "已確認",
+        note: "",
+        updatedAt: base + " 09:10:00"
+      }
+    ];
+  }
+
+  function loadDemoBookings(rooms) {
+    try {
+      const raw = localStorage.getItem(STORAGE_DEMO_DATA);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) return parsed;
+      }
+    } catch {}
+    const seed = buildDemoSeed(rooms);
+    saveDemoBookings(seed);
+    return seed;
+  }
+
+  function saveDemoBookings(list) {
+    try {
+      localStorage.setItem(STORAGE_DEMO_DATA, JSON.stringify(list));
+    } catch {}
+  }
+
+  const state = {
+    settings: loadSettings(),
+    rooms: [],
+    categories: [],
+    pinRequired: false,
+    bookings: [],
+    view: "week", // "week" | "month" | "list"
+    roomFilter: "ALL",
+    anchorDate: todayIso(),
+    selectedDate: todayIso(),
+    activeDetailId: null,
+    editRegisteredOriginal: "",
+    editHasRegFormula: false,
+    isLoading: false,
+    isSubmitting: false
+  };
+
+  state.rooms = state.settings.rooms.slice();
+  state.categories = state.settings.categories.slice();
+
+  let toastTimer = null;
+  function showToast(msg) {
+    const el = $("toast");
+    el.textContent = msg;
+    el.classList.remove("is-hidden");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.classList.add("is-hidden"), 3200);
+  }
+
+  function isLiveMode() {
+    return Boolean(state.settings.apiUrl);
+  }
+
+  function getRoomIndex(roomName) {
+    const idx = state.rooms.indexOf(roomName);
+    return idx >= 0 ? idx : 0;
+  }
+
+  function updateModeHeader(statusMsg) {
+    const badge = $("modeBadge");
+    const banner = $("demoBanner");
+    const status = $("syncStatusText");
+
+    if (isLiveMode()) {
+      badge.textContent = "已連接 Google Sheet 總表";
+      badge.className = "mode-badge is-live";
+      banner.classList.add("is-hidden");
+    } else {
+      badge.textContent = "示範模式（本機試用）";
+      badge.className = "mode-badge is-demo";
+      banner.classList.remove("is-hidden");
+    }
+
+    if (statusMsg) {
+      status.textContent = statusMsg;
+    }
+  }
+
+  function applyLoadedPayload(data) {
+    if (data.config) {
+      if (Array.isArray(data.config.rooms) && data.config.rooms.length) {
+        state.rooms = data.config.rooms;
+      }
+      if (Array.isArray(data.config.categories) && data.config.categories.length) {
+        state.categories = data.config.categories;
+      }
+      state.pinRequired = Boolean(data.config.pinRequired);
+    }
+    if (state.roomFilter !== "ALL" && !state.rooms.includes(state.roomFilter)) {
+      state.roomFilter = "ALL";
+    }
+    state.bookings = Array.isArray(data.bookings) ? data.bookings : [];
+    const nowStr = new Date().toLocaleTimeString("zh-HK", { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false });
+    updateModeHeader(`已同步（${nowStr}）· 共 ${state.bookings.filter(Logic.isActiveBooking).length} 個有效時段`);
+  }
+
+  async function fetchLiveData() {
+    if (!isLiveMode()) {
+      state.rooms = state.settings.rooms.slice();
+      state.categories = state.settings.categories.slice();
+      state.pinRequired = false;
+      if (state.roomFilter !== "ALL" && !state.rooms.includes(state.roomFilter)) {
+        state.roomFilter = "ALL";
+      }
+      state.bookings = loadDemoBookings(state.rooms);
+      updateModeHeader("本機示範模式 · 改動只存於此瀏覽器");
+      renderAll();
+      return;
+    }
+
+    state.isLoading = true;
+    updateModeHeader("正在同步 Google Sheet 預約資料...");
+
+    try {
+      const sep = state.settings.apiUrl.includes("?") ? "&" : "?";
+      const res = await fetch(`${state.settings.apiUrl}${sep}_ts=${Date.now()}`, {
+        method: "GET",
+        redirect: "follow",
+        cache: "no-store"
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await res.json();
+      if (!data || !data.ok) {
+        throw new Error((data && data.message) || "Apps Script 回傳錯誤");
+      }
+      applyLoadedPayload(data);
+    } catch (err) {
+      updateModeHeader(`連線失敗：${err.message || err}`);
+      showToast("無法連接 Google Sheet，請檢查 Apps Script 網址及部署權限");
+    } finally {
+      state.isLoading = false;
+      renderAll();
+    }
+  }
+
+  async function postToAppsScript(bodyObj) {
+    // Use text/plain to avoid CORS OPTIONS preflight rejection on Google Apps Script Web Apps
+    const res = await fetch(state.settings.apiUrl, {
+      method: "POST",
+      redirect: "follow",
+      headers: { "Content-Type": "text/plain;charset=utf-8" },
+      body: JSON.stringify(bodyObj)
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data = await res.json();
+    if (!data) throw new Error("伺服器無回應");
+    return data;
+  }
+
+  function renderRoomLegend() {
+    const container = $("roomLegend");
+    const items = [
+      { key: "ALL", label: "全部活動室", dot: "" },
+      ...state.rooms.map((r, i) => ({ key: r, label: r, dot: i === 0 ? "dot-a" : "dot-b" }))
+    ];
+
+    container.innerHTML = items
+      .map((item) => {
+        const active = state.roomFilter === item.key ? "is-active" : "";
+        const dotHtml = item.dot ? `<span class="room-dot ${item.dot}"></span>` : "";
+        return `<button class="room-pill ${active}" type="button" data-room-filter="${escapeHtml(item.key)}">${dotHtml}${escapeHtml(item.label)}</button>`;
+      })
+      .join("");
+
+    container.querySelectorAll("[data-room-filter]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.roomFilter = btn.getAttribute("data-room-filter") || "ALL";
+        renderAll();
+      });
+    });
+  }
+
+  function formatShortDate(iso) {
+    const dt = Logic.parseIsoLocal(iso);
+    return `${dt.getMonth() + 1}/${dt.getDate()}`;
+  }
+
+  function getWeekdayLabel(iso) {
+    const dt = Logic.parseIsoLocal(iso);
+    return `週${WEEKDAYS_ZH[dt.getDay()]}`;
+  }
+
+  function renderBookingChip(b) {
+    const isB = getRoomIndex(b.room) === 1;
+    const boardIcon = b.publishToBoard ? `<span title="已同步至公眾活動看板">📺</span>` : "";
+    const noteText = b.note ? ` · ${escapeHtml(b.note)}` : "";
+    return `
+      <button class="booking-chip ${isB ? "is-room-b" : ""}" type="button" data-booking-id="${escapeHtml(b.id)}">
+        <div class="chip-time">
+          <span>${escapeHtml(b.startTime)}–${escapeHtml(b.endTime)}</span>
+          ${boardIcon}
+        </div>
+        <div class="chip-title">${escapeHtml(b.title)}</div>
+        <div class="chip-meta">${escapeHtml(b.staff)}${noteText}</div>
+      </button>
+    `;
+  }
+
+  function renderWeekView() {
+    const weekDates = Logic.buildWeekDates(state.anchorDate);
+    const startDt = Logic.parseIsoLocal(weekDates[0]);
+    const endDt = Logic.parseIsoLocal(weekDates[6]);
+    $("periodLabel").textContent = `${startDt.getFullYear()}年${startDt.getMonth() + 1}月${startDt.getDate()}日 – ${endDt.getMonth() + 1}月${endDt.getDate()}日`;
+
+    const roomsToShow = state.roomFilter === "ALL" ? state.rooms : state.rooms.filter((r) => r === state.roomFilter);
+    const activeBookings = state.bookings.filter(Logic.isActiveBooking);
+    const today = todayIso();
+
+    const html = weekDates
+      .map((iso) => {
+        const isToday = iso === today ? "is-today" : "";
+        const lanesHtml = roomsToShow
+          .map((room) => {
+            const idx = getRoomIndex(room);
+            const dotClass = idx === 0 ? "dot-a" : "dot-b";
+            const items = activeBookings
+              .filter((b) => b.date === iso && b.room === room)
+              .sort((a, b) => a.startTime.localeCompare(b.startTime));
+
+            const content = items.length
+              ? items.map(renderBookingChip).join("")
+              : `<div class="slot-empty" data-quick-date="${iso}" data-quick-room="${escapeHtml(room)}">全日空檔 · 按此預約</div>`;
+
+            return `
+              <div class="room-lane">
+                <div class="room-lane-head">
+                  <span class="room-lane-name" title="${escapeHtml(room)}"><span class="room-dot ${dotClass}"></span> ${escapeHtml(room)}</span>
+                  <button class="room-lane-add" type="button" data-quick-date="${iso}" data-quick-room="${escapeHtml(room)}">＋借用</button>
+                </div>
+                ${content}
+              </div>
+            `;
+          })
+          .join("");
+
+        return `
+          <div class="day-col ${isToday}">
+            <div class="day-col-head">
+              <div>
+                <span class="day-col-date">${formatShortDate(iso)}</span>
+                <span class="day-col-wk">${getWeekdayLabel(iso)}</span>
+              </div>
+              <button class="btn-day-add" type="button" data-quick-date="${iso}">＋預約</button>
+            </div>
+            <div class="day-rooms-stack">${lanesHtml}</div>
+          </div>
+        `;
+      })
+      .join("");
+
+    const container = $("weekView");
+    container.innerHTML = html;
+    bindDynamicBookingClicks(container);
+  }
+
+  function renderMonthView() {
+    const dt = Logic.parseIsoLocal(state.anchorDate);
+    const year = dt.getFullYear();
+    const month = dt.getMonth() + 1;
+    $("periodLabel").textContent = `${year} 年 ${month} 月`;
+
+    const cells = Logic.buildMonthGrid(year, month);
+    const activeBookings = Logic.filterBookingsForView(state.bookings, {
+      room: state.roomFilter,
+      includeCancelled: false
+    });
+    const byDate = new Map();
+    for (const b of activeBookings) {
+      if (!byDate.has(b.date)) byDate.set(b.date, []);
+      byDate.get(b.date).push(b);
+    }
+
+    const today = todayIso();
+    const grid = $("monthGrid");
+    grid.innerHTML = cells
+      .map((cell) => {
+        const items = byDate.get(cell.iso) || [];
+        const tags = items
+          .slice(0, 3)
+          .map((b) => {
+            const isB = getRoomIndex(b.room) === 1;
+            return `<div class="month-mini-tag ${isB ? "is-room-b" : ""}">${escapeHtml(b.startTime)} ${escapeHtml(b.title)}</div>`;
+          })
+          .join("");
+        const more = items.length > 3 ? `<div class="month-more">+${items.length - 3} 筆</div>` : "";
+        const cls = [
+          "month-cell",
+          cell.inMonth ? "" : "is-out",
+          cell.iso === today ? "is-today" : "",
+          cell.iso === state.selectedDate ? "is-selected" : ""
+        ]
+          .filter(Boolean)
+          .join(" ");
+
+        return `
+          <button class="${cls}" type="button" data-select-day="${cell.iso}">
+            <span class="month-day-num">${cell.day}</span>
+            ${tags}
+            ${more}
+          </button>
+        `;
+      })
+      .join("");
+
+    grid.querySelectorAll("[data-select-day]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.selectedDate = btn.getAttribute("data-select-day") || todayIso();
+        renderMonthView();
+      });
+    });
+
+    renderSelectedDayPanel(byDate.get(state.selectedDate) || []);
+  }
+
+  function renderSelectedDayPanel(dayItems) {
+    const iso = state.selectedDate;
+    $("selectedDayTitle").textContent = `${iso}（${getWeekdayLabel(iso)}）`;
+    const listEl = $("selectedDayList");
+    if (!dayItems.length) {
+      listEl.innerHTML = `<div class="empty-state">呢日兩間活動室暫時未有預約，按右上角「＋ 預約呢日」即可借用。</div>`;
+      return;
+    }
+    listEl.innerHTML = dayItems
+      .map((b) => {
+        const isB = getRoomIndex(b.room) === 1;
+        const badgeCls = isB ? "badge-room-b" : "badge-room-a";
+        return `
+          <button class="booking-chip ${isB ? "is-room-b" : ""}" type="button" data-booking-id="${escapeHtml(b.id)}">
+            <div class="chip-time">
+              <span><span class="badge ${badgeCls}">${escapeHtml(b.room)}</span> ${escapeHtml(b.startTime)}–${escapeHtml(b.endTime)}</span>
+              ${b.publishToBoard ? "<span>📺</span>" : ""}
+            </div>
+            <div class="chip-title">${escapeHtml(b.title)}</div>
+            <div class="chip-meta">負責同事：${escapeHtml(b.staff)}${b.note ? ` · ${escapeHtml(b.note)}` : ""}</div>
+          </button>
+        `;
+      })
+      .join("");
+
+    bindDynamicBookingClicks(listEl);
+  }
+
+  function renderListView() {
+    const query = $("searchInput").value || "";
+    const upcomingOnly = $("chkUpcomingOnly").checked;
+    const includeCancelled = $("chkShowCancelled").checked;
+
+    const list = Logic.filterBookingsForView(state.bookings, {
+      room: state.roomFilter,
+      query,
+      includeCancelled,
+      fromDate: upcomingOnly ? todayIso() : ""
+    });
+
+    const container = $("listView");
+    if (!list.length) {
+      container.innerHTML = `<div class="empty-state">暫時沒有符合條件的活動室預約紀錄。</div>`;
+      return;
+    }
+
+    container.innerHTML = list
+      .map((b) => {
+        const isB = getRoomIndex(b.room) === 1;
+        const cancelled = !Logic.isActiveBooking(b);
+        const roomBadge = `<span class="badge ${isB ? "badge-room-b" : "badge-room-a"}">${escapeHtml(b.room)}</span>`;
+        const boardBadge = b.publishToBoard
+          ? `<span class="badge badge-board">📺 同步上看板</span>`
+          : `<span class="badge badge-internal">僅佔用房期</span>`;
+        const statusBadge = cancelled ? `<span class="badge badge-cancelled">已取消</span>` : "";
+
+        const quotaPart = b.capacity ? ` · 名額 ${escapeHtml(b.registered || "0")}/${escapeHtml(b.capacity)}` : "";
+        const notePart = b.note ? ` · ${escapeHtml(b.note)}` : "";
+
+        return `
+          <div class="list-card ${isB ? "is-room-b" : ""} ${cancelled ? "is-cancelled" : ""}" data-booking-id="${escapeHtml(b.id)}">
+            <div class="list-card-main">
+              <div class="list-card-title">
+                <span>${escapeHtml(b.title)}</span>
+                ${roomBadge}
+                ${boardBadge}
+                ${statusBadge}
+              </div>
+              <div class="list-card-sub">
+                📅 ${escapeHtml(b.date)}（${getWeekdayLabel(b.date)}） ${escapeHtml(b.startTime)} – ${escapeHtml(b.endTime)} · 👤 ${escapeHtml(b.staff)} · ${escapeHtml(b.category || "社區活動")}${quotaPart}${notePart}
+              </div>
+            </div>
+            <button class="btn btn-sm btn-ghost" type="button" data-booking-id="${escapeHtml(b.id)}">查看 / 管理</button>
+          </div>
+        `;
+      })
+      .join("");
+
+    bindDynamicBookingClicks(container);
+  }
+
+  function bindDynamicBookingClicks(root) {
+    root.querySelectorAll("[data-booking-id]").forEach((el) => {
+      el.addEventListener("click", (e) => {
+        e.stopPropagation();
+        const id = el.getAttribute("data-booking-id");
+        if (id) openDetailModal(id);
+      });
+    });
+
+    root.querySelectorAll("[data-quick-date]").forEach((el) => {
+      el.addEventListener("click", (e) => {
+        e.stopPropagation();
+        const date = el.getAttribute("data-quick-date") || todayIso();
+        const room = el.getAttribute("data-quick-room") || (state.roomFilter !== "ALL" ? state.roomFilter : state.rooms[0]);
+        openBookingModal({ presetDate: date, presetRoom: room });
+      });
+    });
+  }
+
+  function renderAll() {
+    $("appTitle").textContent = CFG.appTitle || "青發街簡約公屋・活動室預約系統";
+    if (CFG.dashboardUrl) $("linkDashboard").href = CFG.dashboardUrl;
+
+    renderRoomLegend();
+
+    $("tabWeek").classList.toggle("is-active", state.view === "week");
+    $("tabMonth").classList.toggle("is-active", state.view === "month");
+    $("tabList").classList.toggle("is-active", state.view === "list");
+
+    $("weekView").classList.toggle("is-hidden", state.view !== "week");
+    $("monthView").classList.toggle("is-hidden", state.view !== "month");
+    $("listView").classList.toggle("is-hidden", state.view !== "list");
+    $("calendarNav").classList.toggle("is-hidden", state.view === "list");
+    $("listFilterBar").classList.toggle("is-hidden", state.view !== "list");
+
+    if (state.view === "week") renderWeekView();
+    else if (state.view === "month") renderMonthView();
+    else renderListView();
+  }
+
+  // --- Booking Create / Edit Modal ---
+
+  function populateCategorySelect(selected) {
+    const sel = $("fCategory");
+    const cats = state.categories.length ? state.categories : ["社區活動", "工作坊", "內部會議", "其他"];
+    sel.innerHTML = cats.map((c) => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join("");
+    if (selected && cats.includes(selected)) {
+      sel.value = selected;
+    }
+  }
+
+  function createSessionRowHtml(session, allowRemove) {
+    const roomList = state.rooms.slice();
+    if (session.room && !roomList.includes(session.room)) {
+      roomList.push(session.room);
+    }
+    const startTimes = Logic.mergeTimeOptions(TIME_OPTIONS, session.startTime);
+    const endTimes = Logic.mergeTimeOptions(TIME_OPTIONS, session.endTime);
+
+    const roomOpts = roomList
+      .map((r) => `<option value="${escapeHtml(r)}" ${r === session.room ? "selected" : ""}>${escapeHtml(r)}</option>`)
+      .join("");
+    const startOpts = startTimes
+      .map((t) => `<option value="${t}" ${t === session.startTime ? "selected" : ""}>${t}</option>`)
+      .join("");
+    const endOpts = endTimes
+      .map((t) => `<option value="${t}" ${t === session.endTime ? "selected" : ""}>${t}</option>`)
+      .join("");
+
+    return `
+      <div class="session-row">
+        <label class="field session-room-field">
+          <span>活動室</span>
+          <select class="input s-room">${roomOpts}</select>
+        </label>
+        <label class="field session-date-field">
+          <span>日期</span>
+          <input class="input s-date" type="date" value="${escapeHtml(session.date || todayIso())}" required />
+        </label>
+        <label class="field session-time-field">
+          <span>開始</span>
+          <select class="input s-start">${startOpts}</select>
+        </label>
+        <label class="field session-time-field">
+          <span>結束</span>
+          <select class="input s-end">${endOpts}</select>
+        </label>
+        <label class="field session-note-field">
+          <span>場次備註（選填）</span>
+          <input class="input s-note" type="text" value="${escapeHtml(session.note || "")}" placeholder="例如：初階班" />
+        </label>
+        ${allowRemove ? `<button class="btn-remove-session" type="button" title="移除此節">✕</button>` : `<div class="session-spacer"></div>`}
+      </div>
+    `;
+  }
+
+  function collectFormSessions() {
+    const rows = Array.from($("sessionsContainer").querySelectorAll(".session-row"));
+    return rows.map((row) => ({
+      room: row.querySelector(".s-room").value,
+      date: row.querySelector(".s-date").value,
+      startTime: row.querySelector(".s-start").value,
+      endTime: row.querySelector(".s-end").value,
+      note: row.querySelector(".s-note").value.trim()
+    }));
+  }
+
+  function renderSessionRows(sessions, isEditMode) {
+    const container = $("sessionsContainer");
+    const allowRemove = !isEditMode && sessions.length > 1;
+    container.innerHTML = sessions.map((s) => createSessionRowHtml(s, allowRemove)).join("");
+
+    container.querySelectorAll("input, select").forEach((el) => {
+      el.addEventListener("change", updateLiveConflictBanner);
+      el.addEventListener("input", updateLiveConflictBanner);
+    });
+
+    container.querySelectorAll(".btn-remove-session").forEach((btn, idx) => {
+      btn.addEventListener("click", () => {
+        const cur = collectFormSessions();
+        cur.splice(idx, 1);
+        renderSessionRows(cur, false);
+        updateLiveConflictBanner();
+      });
+    });
+
+    updateLiveConflictBanner();
+  }
+
+  function updateLiveConflictBanner() {
+    const banner = $("conflictBanner");
+    const sessions = collectFormSessions();
+    const editId = $("editBookingId").value.trim();
+    const excludeIds = editId ? [editId] : [];
+
+    // Check basic time validity & intra-submission overlaps
+    for (let i = 0; i < sessions.length; i++) {
+      const s = sessions[i];
+      const sMin = Logic.parseMinutes(s.startTime);
+      const eMin = Logic.parseMinutes(s.endTime);
+      if (sMin === null || eMin === null || eMin <= sMin) {
+        banner.className = "conflict-banner is-error";
+        banner.textContent = `⚠️ 第 ${i + 1} 節：結束時間必須遲於開始時間`;
+        return false;
+      }
+      for (let j = i + 1; j < sessions.length; j++) {
+        const b = sessions[j];
+        if (s.room === b.room && s.date === b.date && Logic.hasTimeOverlap(s.startTime, s.endTime, b.startTime, b.endTime)) {
+          banner.className = "conflict-banner is-error";
+          banner.textContent = `⚠️ 第 ${i + 1} 節與第 ${j + 1} 節喺 ${s.room} (${s.date}) 時段重疊`;
+          return false;
+        }
+      }
+    }
+
+    const conflicts = Logic.findConflicts(sessions, state.bookings, excludeIds);
+    if (conflicts.length) {
+      const c = conflicts[0];
+      banner.className = "conflict-banner is-error";
+      banner.textContent = `⚠️ 撞期警告：${c.existing.room} 於 ${c.existing.date} ${c.existing.startTime}–${c.existing.endTime} 已被「${c.existing.title}」（${c.existing.staff}）預約`;
+      return false;
+    }
+
+    banner.className = "conflict-banner is-ok";
+    banner.textContent = `✅ 所選 ${sessions.length} 個時段未見撞期，可以即時申請`;
+    return true;
+  }
+
+  function openBookingModal(opts) {
+    const o = opts || {};
+    const editBooking = o.booking || null;
+    const isEdit = Boolean(editBooking);
+
+    $("bookingModalTitle").textContent = isEdit ? "修改活動室預約" : "申請借用活動室";
+    $("btnSubmitBooking").textContent = isEdit ? "儲存修改" : "確認提交預約";
+    $("editBookingId").value = isEdit ? editBooking.id : "";
+    $("btnAddSession").classList.toggle("is-hidden", isEdit);
+    $("formErrorBox").classList.add("is-hidden");
+
+    populateCategorySelect(isEdit ? editBooking.category : "社區活動");
+
+    $("fTitle").value = isEdit ? editBooking.title : "";
+    $("fStaff").value = isEdit ? editBooking.staff : (state.settings.lastStaff || "");
+    $("fPublishToBoard").checked = isEdit ? Boolean(editBooking.publishToBoard) : true;
+    $("fCapacity").value = isEdit ? (editBooking.capacity || "") : "";
+    $("fRegistered").value = isEdit ? (editBooking.registered || "") : "";
+    state.editRegisteredOriginal = isEdit ? String(editBooking.registered || "").trim() : "";
+    state.editHasRegFormula = isEdit ? Boolean(editBooking.hasRegisteredFormula) : false;
+    $("fRegistered").disabled = state.editHasRegFormula;
+    $("fRegistered").placeholder = state.editHasRegFormula
+      ? "由 Google Form 公式自動計算（於試算表管理）"
+      : "例如：0";
+    $("fPosterUrl").value = isEdit ? (editBooking.posterUrl || "") : "";
+    $("fRegUrl").value = isEdit ? (editBooking.regUrl || "") : "";
+    $("fSummary").value = isEdit ? (editBooking.summary || "") : "";
+
+    $("boardFieldsWrap").classList.toggle("is-hidden", !$("fPublishToBoard").checked);
+    $("pinFieldWrap").classList.toggle("is-hidden", !state.pinRequired);
+    $("fTeamPin").value = state.settings.teamPin || "";
+
+    const initSessions = isEdit
+      ? [
+          {
+            room: editBooking.room,
+            date: editBooking.date,
+            startTime: editBooking.startTime,
+            endTime: editBooking.endTime,
+            note: editBooking.note || ""
+          }
+        ]
+      : [
+          {
+            room: o.presetRoom || state.rooms[0] || "東華服務站(3座地下)",
+            date: o.presetDate || state.selectedDate || todayIso(),
+            startTime: "10:00",
+            endTime: "12:00",
+            note: ""
+          }
+        ];
+
+    renderSessionRows(initSessions, isEdit);
+    $("bookingModal").classList.remove("is-hidden");
+    $("fTitle").focus();
+  }
+
+  function closeBookingModal() {
+    $("bookingModal").classList.add("is-hidden");
+  }
+
+  async function handleBookingSubmit(e) {
+    e.preventDefault();
+    if (state.isSubmitting) return;
+
+    const errBox = $("formErrorBox");
+    errBox.classList.add("is-hidden");
+
+    const editId = $("editBookingId").value.trim();
+    const isEdit = Boolean(editId);
+    const sessions = collectFormSessions();
+    const posterRaw = $("fPosterUrl").value.trim();
+    const regRaw = $("fRegUrl").value.trim();
+    if (posterRaw && !Logic.isSafeHttpUrl(posterRaw)) {
+      errBox.textContent = "活動海報連結必須為 http:// 或 https:// 網址";
+      errBox.classList.remove("is-hidden");
+      return;
+    }
+    if (regRaw && !Logic.isSafeHttpUrl(regRaw)) {
+      errBox.textContent = "報名連結必須為 http:// 或 https:// 網址";
+      errBox.classList.remove("is-hidden");
+      return;
+    }
+
+    const payload = {
+      title: $("fTitle").value.trim(),
+      staff: $("fStaff").value.trim(),
+      category: $("fCategory").value,
+      publishToBoard: $("fPublishToBoard").checked,
+      capacity: $("fCapacity").value.trim(),
+      registered: $("fRegistered").value.trim(),
+      registeredDirty: isEdit ? (!state.editHasRegFormula && $("fRegistered").value.trim() !== state.editRegisteredOriginal) : true,
+      posterUrl: posterRaw,
+      regUrl: regRaw,
+      summary: $("fSummary").value.trim(),
+      sessions
+    };
+
+    const allowedRooms = isEdit ? Array.from(new Set([...state.rooms, ...sessions.map((s) => s.room).filter(Boolean)])) : state.rooms;
+    const validation = Logic.validateBookingPayload(payload, allowedRooms);
+    if (!validation.ok) {
+      errBox.textContent = validation.errors.join("；");
+      errBox.classList.remove("is-hidden");
+      return;
+    }
+
+    const conflicts = Logic.findConflicts(validation.normalizedSessions, state.bookings, isEdit ? [editId] : []);
+    if (conflicts.length) {
+      const c = conflicts[0];
+      errBox.textContent = `撞期：${c.existing.room} 於 ${c.existing.date} ${c.existing.startTime}–${c.existing.endTime} 已被「${c.existing.title}」（${c.existing.staff}）預約`;
+      errBox.classList.remove("is-hidden");
+      return;
+    }
+
+    const pin = $("fTeamPin").value.trim();
+    if (state.pinRequired && !pin) {
+      errBox.textContent = "請輸入團隊存取碼 (Team PIN)";
+      errBox.classList.remove("is-hidden");
+      return;
+    }
+
+    state.settings.lastStaff = payload.staff;
+    if (pin) state.settings.teamPin = pin;
+    saveSettings();
+
+    // Demo mode (localStorage)
+    if (!isLiveMode()) {
+      const nowStamp = new Date().toISOString().slice(0, 19).replace("T", " ");
+      if (isEdit) {
+        const s0 = validation.normalizedSessions[0];
+        const target = state.bookings.find((b) => b.id === editId);
+        const targetGroupId = target && target.groupId;
+        state.bookings = state.bookings.map((b) => {
+          if (b.id === editId) {
+            return {
+              ...b,
+              title: payload.title,
+              staff: payload.staff,
+              category: payload.category,
+              room: s0.room,
+              date: s0.date,
+              startTime: s0.startTime,
+              endTime: s0.endTime,
+              note: s0.note,
+              publishToBoard: payload.publishToBoard,
+              capacity: payload.capacity,
+              registered: payload.registered,
+              posterUrl: payload.posterUrl,
+              regUrl: payload.regUrl,
+              summary: payload.summary,
+              updatedAt: nowStamp
+            };
+          }
+          // Propagate shared event metadata to active sibling sessions in Demo mode too
+          if (targetGroupId && b.groupId === targetGroupId && Logic.isActiveBooking(b)) {
+            return {
+              ...b,
+              title: payload.title,
+              staff: payload.staff,
+              category: payload.category,
+              publishToBoard: payload.publishToBoard,
+              capacity: payload.capacity,
+              registered: payload.registered,
+              posterUrl: payload.posterUrl,
+              regUrl: payload.regUrl,
+              summary: payload.summary,
+              updatedAt: nowStamp
+            };
+          }
+          return b;
+        });
+        showToast("已更新示範預約！");
+      } else {
+        const groupId = `GRP-DEMO-${Date.now()}`;
+        validation.normalizedSessions.forEach((s, idx) => {
+          state.bookings.push({
+            id: `DEMO-${Date.now()}-${idx + 1}`,
+            groupId,
+            title: payload.title,
+            room: s.room,
+            date: s.date,
+            startTime: s.startTime,
+            endTime: s.endTime,
+            staff: payload.staff,
+            category: payload.category,
+            capacity: payload.capacity,
+            registered: payload.registered,
+            posterUrl: payload.posterUrl,
+            regUrl: payload.regUrl,
+            summary: payload.summary,
+            publishToBoard: payload.publishToBoard,
+            status: "已確認",
+            note: s.note,
+            updatedAt: nowStamp
+          });
+        });
+        showToast(`已成功預約 ${validation.normalizedSessions.length} 個時段（示範模式）！`);
+      }
+
+      saveDemoBookings(state.bookings);
+      state.anchorDate = validation.normalizedSessions[0].date;
+      state.selectedDate = validation.normalizedSessions[0].date;
+      closeBookingModal();
+      renderAll();
+      return;
+    }
+
+    // Live Google Apps Script mode
+    state.isSubmitting = true;
+    const submitBtn = $("btnSubmitBooking");
+    const prevLabel = submitBtn.textContent;
+    submitBtn.disabled = true;
+    submitBtn.textContent = "提交並同步總表中...";
+
+    try {
+      let resp;
+      if (isEdit) {
+        const s0 = validation.normalizedSessions[0];
+        resp = await postToAppsScript({
+          action: "update",
+          bookingId: editId,
+          pin,
+          payload: {
+            ...payload,
+            room: s0.room,
+            date: s0.date,
+            startTime: s0.startTime,
+            endTime: s0.endTime,
+            note: s0.note
+          }
+        });
+      } else {
+        resp = await postToAppsScript({
+          action: "create",
+          pin,
+          payload: {
+            ...payload,
+            sessions: validation.normalizedSessions
+          }
+        });
+      }
+
+      if (!resp.ok) {
+        if (resp.code === "UNAUTHORIZED") {
+          state.settings.teamPin = "";
+          saveSettings();
+          $("fTeamPin").value = "";
+        }
+        errBox.textContent = resp.message || "提交失敗，請重試";
+        errBox.classList.remove("is-hidden");
+        if (resp.code === "CONFLICT") {
+          await fetchLiveData();
+        }
+        return;
+      }
+
+      if (Array.isArray(resp.bookings)) {
+        state.bookings = resp.bookings;
+      }
+      state.anchorDate = validation.normalizedSessions[0].date;
+      state.selectedDate = validation.normalizedSessions[0].date;
+      closeBookingModal();
+      renderAll();
+      showToast(isEdit ? "已更新預約並自動同步活動看板！" : "預約成功！已寫入總表並同步活動看板。");
+    } catch (err) {
+      errBox.textContent = `連線失敗：${err.message || err}`;
+      errBox.classList.remove("is-hidden");
+    } finally {
+      state.isSubmitting = false;
+      submitBtn.disabled = false;
+      submitBtn.textContent = prevLabel;
+    }
+  }
+
+  // --- Detail & Cancel Modal ---
+
+  function openDetailModal(bookingId) {
+    const b = state.bookings.find((x) => x.id === bookingId);
+    if (!b) return;
+    state.activeDetailId = bookingId;
+
+    const groupSiblings = state.bookings.filter(
+      (x) => x.groupId && x.groupId === b.groupId && Logic.isActiveBooking(x)
+    );
+    const active = Logic.isActiveBooking(b);
+
+    $("detailTitle").textContent = b.title;
+    const isB = getRoomIndex(b.room) === 1;
+    const roomBadge = `<span class="badge ${isB ? "badge-room-b" : "badge-room-a"}">${escapeHtml(b.room)}</span>`;
+    const boardText = b.publishToBoard ? "📺 是（已同步到公眾活動看板）" : "否（僅佔用房間日曆）";
+
+    const rows = [
+      ["活動室", roomBadge],
+      ["日期及時間", `${escapeHtml(b.date)}（${getWeekdayLabel(b.date)}） ${escapeHtml(b.startTime)} – ${escapeHtml(b.endTime)}`],
+      ["負責同事", escapeHtml(b.staff)],
+      ["分類", escapeHtml(b.category || "社區活動")],
+      ["狀態", active ? "✅ 已確認" : "❌ 已取消"],
+      ["上活動看板", boardText]
+    ];
+
+    if (groupSiblings.length > 1) {
+      const siblingList = groupSiblings
+        .sort((x, y) => {
+          const dc = String(x.date || "").localeCompare(String(y.date || ""));
+          return dc !== 0 ? dc : String(x.startTime || "").localeCompare(String(y.startTime || ""));
+        })
+        .map((s) => `${escapeHtml(s.date)} ${escapeHtml(s.startTime)}-${escapeHtml(s.endTime)} (${escapeHtml(s.room)})${s.note ? ` ${escapeHtml(s.note)}` : ""}`)
+        .join("<br>");
+      rows.push(["同系列場次", siblingList]);
+    }
+    if (b.capacity) rows.push(["報名名額", `已報名 ${escapeHtml(b.registered || "0")} / 總名額 ${escapeHtml(b.capacity)}`]);
+    if (b.note) rows.push(["場次備註", escapeHtml(b.note)]);
+    if (b.posterUrl && Logic.isSafeHttpUrl(b.posterUrl)) {
+      rows.push(["海報連結", `<a href="${escapeHtml(b.posterUrl)}" target="_blank" rel="noopener noreferrer">${escapeHtml(b.posterUrl)}</a>`]);
+    }
+    if (b.regUrl && Logic.isSafeHttpUrl(b.regUrl)) {
+      rows.push(["報名連結", `<a href="${escapeHtml(b.regUrl)}" target="_blank" rel="noopener noreferrer">${escapeHtml(b.regUrl)}</a>`]);
+    }
+    if (b.summary) rows.push(["活動簡介", escapeHtml(b.summary)]);
+
+    $("detailBody").innerHTML = `<div class="detail-grid">${rows
+      .map(([k, v]) => `<div class="detail-label">${k}</div><div class="detail-val">${v}</div>`)
+      .join("")}</div>`;
+
+    $("btnEditFromDetail").classList.toggle("is-hidden", !active);
+    $("btnCancelSingle").classList.toggle("is-hidden", !active);
+    $("btnCancelGroup").classList.toggle("is-hidden", !active || groupSiblings.length <= 1);
+
+    $("detailModal").classList.remove("is-hidden");
+  }
+
+  function closeDetailModal() {
+    $("detailModal").classList.add("is-hidden");
+    state.activeDetailId = null;
+  }
+
+  async function handleCancelBooking(cancelWholeGroup) {
+    if (state.isSubmitting) return;
+    const b = state.bookings.find((x) => x.id === state.activeDetailId);
+    if (!b) return;
+
+    const confirmMsg = cancelWholeGroup
+      ? `確定取消「${b.title}」整個系列嘅全部場次？取消後將釋放房間時段並從活動看板下架。`
+      : `確定取消「${b.title}」（${b.date} ${b.startTime}-${b.endTime}，${b.room}）？`;
+    if (!window.confirm(confirmMsg)) return;
+
+    let pin = state.settings.teamPin || "";
+    if (isLiveMode() && state.pinRequired && !pin) {
+      pin = window.prompt("請輸入團隊存取碼 (Team PIN)：") || "";
+      if (!pin.trim()) return;
+      pin = pin.trim();
+    }
+
+    if (!isLiveMode()) {
+      state.bookings = state.bookings.map((item) => {
+        const hit = cancelWholeGroup ? item.groupId === b.groupId : item.id === b.id;
+        return hit ? { ...item, status: "已取消" } : item;
+      });
+      saveDemoBookings(state.bookings);
+      closeDetailModal();
+      renderAll();
+      showToast("已取消預約並釋放活動室時段！");
+      return;
+    }
+
+    state.isSubmitting = true;
+    $("btnCancelSingle").disabled = true;
+    $("btnCancelGroup").disabled = true;
+    try {
+      const resp = await postToAppsScript({
+        action: "cancel",
+        bookingId: cancelWholeGroup ? "" : b.id,
+        groupId: cancelWholeGroup ? b.groupId : "",
+        pin
+      });
+      if (!resp.ok) {
+        if (resp.code === "UNAUTHORIZED") {
+          state.settings.teamPin = "";
+          saveSettings();
+        }
+        showToast(resp.message || "取消失敗");
+        return;
+      }
+      if (pin) {
+        state.settings.teamPin = pin;
+        saveSettings();
+      }
+      if (Array.isArray(resp.bookings)) state.bookings = resp.bookings;
+      closeDetailModal();
+      renderAll();
+      showToast("已取消預約並自動更新活動看板！");
+    } catch (err) {
+      showToast(`連線失敗：${err.message || err}`);
+    } finally {
+      state.isSubmitting = false;
+      $("btnCancelSingle").disabled = false;
+      $("btnCancelGroup").disabled = false;
+    }
+  }
+
+  // --- Board Sync Preview Modal ---
+
+  function openPreviewModal() {
+    const table = Logic.groupBookingsForDashboard(state.bookings);
+    const wrap = $("previewTableWrap");
+    if (table.length <= 1) {
+      wrap.innerHTML = `<div class="empty-state">目前沒有設定為「同步上看板」嘅有效活動。</div>`;
+    } else {
+      const head = `<tr>${table[0].map((h) => `<th>${escapeHtml(h)}</th>`).join("")}</tr>`;
+      const body = table
+        .slice(1)
+        .map((row) => `<tr>${row.map((c) => `<td>${escapeHtml(c)}</td>`).join("")}</tr>`)
+        .join("");
+      wrap.innerHTML = `<table class="preview-table"><thead>${head}</thead><tbody>${body}</tbody></table>`;
+    }
+    $("previewModal").classList.remove("is-hidden");
+  }
+
+  function toCsvString(table) {
+    return table
+      .map((row) =>
+        row
+          .map((cell) => {
+            const s = String(cell == null ? "" : cell);
+            if (/[",\r\n]/.test(s)) return `"${s.replace(/"/g, '""')}"`;
+            return s;
+          })
+          .join(",")
+      )
+      .join("\r\n");
+  }
+
+  // --- Settings Modal ---
+
+  function refreshShareLinkBox() {
+    const url = ($("sApiUrl").value || "").trim();
+    const box = $("shareLinkBox");
+    if (!url) {
+      box.classList.add("is-hidden");
+      return;
+    }
+    const base = window.location.origin + window.location.pathname;
+    $("sShareUrl").value = `${base}?api=${encodeURIComponent(url)}`;
+    box.classList.remove("is-hidden");
+  }
+
+  function openSettingsModal() {
+    $("sApiUrl").value = state.settings.apiUrl || "";
+    $("sRoom1").value = state.settings.rooms[0] || "東華服務站(3座地下)";
+    $("sRoom2").value = state.settings.rooms[1] || "東華三院社區中心(3座地下)";
+    $("apiTestMsg").classList.add("is-hidden");
+    refreshShareLinkBox();
+    $("settingsModal").classList.remove("is-hidden");
+  }
+
+  function closeSettingsModal() {
+    $("settingsModal").classList.add("is-hidden");
+  }
+
+  async function handleSaveApiUrl() {
+    const url = $("sApiUrl").value.trim();
+    const msgEl = $("apiTestMsg");
+    msgEl.classList.remove("is-hidden", "is-ok", "is-error");
+
+    if (!url) {
+      state.settings.apiUrl = "";
+      saveSettings();
+      refreshShareLinkBox();
+      msgEl.classList.add("is-ok");
+      msgEl.textContent = "已切換回本機示範模式。";
+      await fetchLiveData();
+      return;
+    }
+
+    if (!APPS_SCRIPT_URL_RE.test(url)) {
+      msgEl.classList.add("is-error");
+      msgEl.textContent = "請貼上正確嘅 Google Apps Script Web App 網址（https://script.google.com/macros/s/.../exec）。";
+      return;
+    }
+
+    msgEl.textContent = "正在測試連線至 Google Sheet...";
+    try {
+      const sep = url.includes("?") ? "&" : "?";
+      const res = await fetch(`${url}${sep}_ts=${Date.now()}`, { method: "GET", redirect: "follow", cache: "no-store" });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await res.json();
+      if (!data || !data.ok) throw new Error((data && data.message) || "回傳格式異常");
+
+      state.settings.apiUrl = url;
+      saveSettings();
+      refreshShareLinkBox();
+      applyLoadedPayload(data);
+      renderAll();
+      msgEl.classList.add("is-ok");
+      msgEl.textContent = `✅ 連線成功！已讀取 ${(data.config && data.config.rooms || []).join("、")}（共 ${(data.bookings || []).length} 筆紀錄）。`;
+    } catch (err) {
+      msgEl.classList.add("is-error");
+      msgEl.textContent = `❌ 連線失敗：${err.message || err}（請確認部署時「誰可以存取」已選「所有人」）。`;
+    }
+  }
+
+  async function handleCopyAppsScript() {
+    try {
+      const res = await fetch("./apps-script/Code.gs?v=1", { cache: "no-store" });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const text = await res.text();
+      await navigator.clipboard.writeText(text);
+      showToast("✅ 已複製完整 Code.gs 程式碼！去 Google Sheet → 擴充功能 → Apps Script 貼上即可。");
+    } catch (err) {
+      showToast("複製失敗，請打開 apps-script/Code.gs 手動複製");
+    }
+  }
+
+  // --- Wire Events ---
+
+  function bindStaticEvents() {
+    $("btnNewBooking").addEventListener("click", () => openBookingModal());
+    $("btnRefresh").addEventListener("click", () => fetchLiveData());
+    $("btnSettings").addEventListener("click", openSettingsModal);
+    $("btnBannerSetup").addEventListener("click", openSettingsModal);
+    $("btnResetDemo").addEventListener("click", () => {
+      if (!window.confirm("確定重置示範預約資料？")) return;
+      const seed = buildDemoSeed(state.settings.rooms);
+      saveDemoBookings(seed);
+      state.bookings = seed;
+      renderAll();
+      showToast("已重置示範資料");
+    });
+
+    $("tabWeek").addEventListener("click", () => { state.view = "week"; renderAll(); });
+    $("tabMonth").addEventListener("click", () => { state.view = "month"; renderAll(); });
+    $("tabList").addEventListener("click", () => { state.view = "list"; renderAll(); });
+
+    $("btnPrevPeriod").addEventListener("click", () => {
+      if (state.view === "week") {
+        state.anchorDate = addDays(state.anchorDate, -7);
+      } else {
+        const dt = Logic.parseIsoLocal(state.anchorDate);
+        state.anchorDate = Logic.toIsoDate(new Date(dt.getFullYear(), dt.getMonth() - 1, 1));
+        state.selectedDate = state.anchorDate;
+      }
+      renderAll();
+    });
+
+    $("btnNextPeriod").addEventListener("click", () => {
+      if (state.view === "week") {
+        state.anchorDate = addDays(state.anchorDate, 7);
+      } else {
+        const dt = Logic.parseIsoLocal(state.anchorDate);
+        state.anchorDate = Logic.toIsoDate(new Date(dt.getFullYear(), dt.getMonth() + 1, 1));
+        state.selectedDate = state.anchorDate;
+      }
+      renderAll();
+    });
+
+    $("btnToday").addEventListener("click", () => {
+      state.anchorDate = todayIso();
+      state.selectedDate = todayIso();
+      renderAll();
+    });
+
+    $("btnQuickBookDay").addEventListener("click", () => {
+      openBookingModal({
+        presetDate: state.selectedDate,
+        presetRoom: state.roomFilter !== "ALL" ? state.roomFilter : state.rooms[0]
+      });
+    });
+
+    $("searchInput").addEventListener("input", renderListView);
+    $("chkUpcomingOnly").addEventListener("change", renderListView);
+    $("chkShowCancelled").addEventListener("change", renderListView);
+    $("btnPreviewBoard").addEventListener("click", openPreviewModal);
+
+    // Booking modal
+    $("btnCloseBookingModal").addEventListener("click", closeBookingModal);
+    $("btnCancelForm").addEventListener("click", closeBookingModal);
+    $("bookingForm").addEventListener("submit", handleBookingSubmit);
+
+    $("fPublishToBoard").addEventListener("change", () => {
+      $("boardFieldsWrap").classList.toggle("is-hidden", !$("fPublishToBoard").checked);
+    });
+
+    $("fCategory").addEventListener("change", () => {
+      // Convenience: default off for internal meetings when creating a new booking
+      if (!$("editBookingId").value && $("fCategory").value === "內部會議") {
+        $("fPublishToBoard").checked = false;
+        $("boardFieldsWrap").classList.add("is-hidden");
+      }
+    });
+
+    $("btnAddSession").addEventListener("click", () => {
+      const cur = collectFormSessions();
+      const last = cur[cur.length - 1] || { room: state.rooms[0], date: todayIso(), startTime: "10:00", endTime: "12:00", note: "" };
+      cur.push({
+        room: last.room,
+        date: addDays(last.date || todayIso(), 2),
+        startTime: last.startTime,
+        endTime: last.endTime,
+        note: ""
+      });
+      renderSessionRows(cur, false);
+    });
+
+    // Detail modal
+    $("btnCloseDetail").addEventListener("click", closeDetailModal);
+    $("btnEditFromDetail").addEventListener("click", () => {
+      const b = state.bookings.find((x) => x.id === state.activeDetailId);
+      closeDetailModal();
+      if (b) openBookingModal({ booking: b });
+    });
+    $("btnCancelSingle").addEventListener("click", () => handleCancelBooking(false));
+    $("btnCancelGroup").addEventListener("click", () => handleCancelBooking(true));
+
+    // Preview modal
+    $("btnClosePreview").addEventListener("click", () => $("previewModal").classList.add("is-hidden"));
+    $("btnClosePreviewFoot").addEventListener("click", () => $("previewModal").classList.add("is-hidden"));
+    $("btnCopyBoardCsv").addEventListener("click", async () => {
+      const csv = toCsvString(Logic.groupBookingsForDashboard(state.bookings));
+      try {
+        await navigator.clipboard.writeText(csv);
+        showToast("已複製 11 欄看板 CSV！");
+      } catch {
+        showToast("瀏覽器未能自動複製");
+      }
+    });
+
+    // Settings modal
+    $("btnCloseSettings").addEventListener("click", closeSettingsModal);
+    $("btnCloseSettingsFoot").addEventListener("click", closeSettingsModal);
+    $("btnTestAndSaveApi").addEventListener("click", handleSaveApiUrl);
+    $("btnCopyAppsScript").addEventListener("click", handleCopyAppsScript);
+    $("btnCopyShareUrl").addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText($("sShareUrl").value);
+        showToast("已複製同事免設定連結！");
+      } catch {}
+    });
+    $("btnSaveLocalRooms").addEventListener("click", () => {
+      const r1 = $("sRoom1").value.trim() || "東華服務站(3座地下)";
+      const r2 = $("sRoom2").value.trim() || "東華三院社區中心(3座地下)";
+      const oldRooms = state.settings.rooms.slice();
+      state.settings.rooms = [r1, r2];
+      saveSettings();
+      if (!isLiveMode()) {
+        // Rename demo bookings cleanly to match new room names
+        state.bookings = state.bookings.map((b) => {
+          if (b.room === oldRooms[0]) return { ...b, room: r1 };
+          if (b.room === oldRooms[1]) return { ...b, room: r2 };
+          return b;
+        });
+        saveDemoBookings(state.bookings);
+        state.rooms = [r1, r2];
+        state.roomFilter = "ALL";
+        renderAll();
+      }
+      showToast(`已儲存活動室名稱：${r1}、${r2}`);
+    });
+
+    // Backdrop click & Escape key to close modals
+    ["bookingModal", "detailModal", "previewModal", "settingsModal"].forEach((id) => {
+      $(id).addEventListener("click", (e) => {
+        if (e.target === $(id)) $(id).classList.add("is-hidden");
+      });
+    });
+
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") {
+        ["bookingModal", "detailModal", "previewModal", "settingsModal"].forEach((id) => {
+          $(id).classList.add("is-hidden");
+        });
+      }
+    });
+  }
+
+  bindStaticEvents();
+  fetchLiveData();
+})();

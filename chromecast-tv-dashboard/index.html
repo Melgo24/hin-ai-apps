@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="zh-HK">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>香港電視資訊台 · Apple TV Dashboard</title>
+  <link rel="stylesheet" href="styles.css?v=3" />
+</head>
+<body class="theme-night">
+  <!-- 動態天氣與日夜環境光暈背景 -->
+  <div class="ambient-bg" aria-hidden="true">
+    <div class="orb orb-1"></div>
+    <div class="orb orb-2"></div>
+    <div class="orb orb-3"></div>
+    <div class="noise-overlay"></div>
+  </div>
+
+  <div class="tv-shell">
+    <!-- 頂部狀態列：日期、天文台警告、大字時鐘、設定 -->
+    <header class="top-bar">
+      <div class="top-left">
+        <div class="date-block">
+          <div id="date-text" class="date-main">載入日期中…</div>
+          <div class="status-pills">
+            <span id="district-badge" class="pill pill-subtle">📍 香港天文台</span>
+            <span id="warning-badge" class="pill pill-warning hidden">⚠️ 天氣警告</span>
+            <span id="sync-status" class="pill pill-live">
+              <span class="live-dot"></span>
+              <span id="sync-text">即時更新中</span>
+            </span>
+          </div>
+        </div>
+      </div>
+
+      <div class="top-right">
+        <div class="clock-block" aria-live="polite">
+          <span id="clock-hm" class="clock-hm">--:--</span>
+          <span id="clock-sec" class="clock-sec">--</span>
+        </div>
+        <button id="btn-fullscreen" class="icon-btn" title="全螢幕 (F)" aria-label="切換全螢幕">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/>
+          </svg>
+        </button>
+        <button id="btn-settings" class="icon-btn" title="設定 (S)" aria-label="開啟設定">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="3"></circle>
+            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- 主舞台：左邊香港即時天氣＋預報，右邊即時新聞頭條 -->
+    <main class="main-grid">
+      <!-- 左欄：天氣 -->
+      <section class="weather-column">
+        <!-- 即時天氣 Hero 玻璃卡 -->
+        <article class="glass-card weather-hero">
+          <div class="weather-hero-top">
+            <div class="weather-main-left">
+              <div id="weather-icon" class="weather-hero-icon" aria-hidden="true"></div>
+              <div class="temp-stack">
+                <div class="temp-row">
+                  <span id="weather-temp" class="temp-value">--</span>
+                  <span class="temp-unit">°C</span>
+                </div>
+                <div id="weather-desc" class="weather-desc">正在讀取香港天文台…</div>
+              </div>
+            </div>
+            <div class="weather-meta-right">
+              <div class="meta-chip">
+                <span class="meta-label">相對濕度</span>
+                <span id="weather-humidity" class="meta-val">--%</span>
+              </div>
+              <div class="meta-chip">
+                <span class="meta-label">紫外線</span>
+                <span id="weather-uv" class="meta-val">--</span>
+              </div>
+              <div class="meta-chip">
+                <span class="meta-label">過去一小時雨量</span>
+                <span id="weather-rain" class="meta-val">0 mm</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="weather-summary-box">
+            <span class="summary-tag">天文台概況</span>
+            <p id="weather-general" class="weather-general">正在同步香港天文台最新天氣概況…</p>
+          </div>
+        </article>
+
+        <!-- 未來五日預報玻璃卡 -->
+        <article class="glass-card forecast-card">
+          <div class="card-header-row">
+            <h2 class="card-title">未來五日預報</h2>
+            <span id="weather-updated" class="card-sub">香港天文台官方數據</span>
+          </div>
+          <div id="forecast-grid" class="forecast-grid">
+            <!-- JS 動態填入 5 日卡片 -->
+          </div>
+        </article>
+      </section>
+
+      <!-- 右欄：即時新聞頭條 -->
+      <section class="news-column">
+        <article class="glass-card news-panel">
+          <div class="news-header">
+            <div class="news-tabs" role="tablist" aria-label="新聞分類">
+              <button class="news-tab active" data-cat="local" role="tab" aria-selected="true">港聞</button>
+              <button class="news-tab" data-cat="international" role="tab" aria-selected="false">國際</button>
+              <button class="news-tab" data-cat="finance" role="tab" aria-selected="false">財經</button>
+            </div>
+            <div class="news-header-meta">
+              <span id="news-source-label" class="card-sub">香港電台 RTHK 即時新聞</span>
+            </div>
+          </div>
+
+          <!-- 焦點頭條大卡 -->
+          <div id="featured-story" class="featured-story">
+            <div class="featured-meta">
+              <span id="featured-cat-pill" class="featured-pill">焦點頭條</span>
+              <span id="featured-time" class="featured-time">--</span>
+            </div>
+            <h1 id="featured-title" class="featured-title">正在載入最新香港即時新聞…</h1>
+            <p id="featured-desc" class="featured-desc">連線同步中，請稍候片刻。</p>
+            <div class="progress-track" aria-hidden="true">
+              <div id="story-progress-bar" class="progress-fill"></div>
+            </div>
+          </div>
+
+          <!-- 頭條列表 -->
+          <div id="news-list" class="news-list" role="list">
+            <!-- JS 動態填入 -->
+          </div>
+        </article>
+      </section>
+    </main>
+
+    <!-- 底部流暢跑馬燈 -->
+    <footer class="ticker-bar glass-card">
+      <div class="ticker-badge">
+        <span class="live-dot"></span>
+        <span>即時快訊</span>
+      </div>
+      <div class="ticker-viewport">
+        <div id="ticker-track" class="ticker-track">
+          <span class="ticker-item">正在載入即時新聞與自訂跑馬燈公告…</span>
+        </div>
+      </div>
+    </footer>
+  </div>
+
+  <!-- 設定面板（按 S 或撳 ⚙️ 開啟） -->
+  <div id="settings-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="settings-title">
+    <div class="modal-card glass-card">
+      <div class="modal-header">
+        <h2 id="settings-title">電視儀表板設定</h2>
+        <button id="btn-close-settings" class="icon-btn" aria-label="關閉設定">✕</button>
+      </div>
+
+      <div class="modal-body">
+        <label class="field-group">
+          <span class="field-label">測溫分區（香港天文台自動氣象站）</span>
+          <select id="select-district" class="field-input"></select>
+        </label>
+
+        <label class="field-group">
+          <span class="field-label">自訂跑馬燈公告（每行一條，會穿插喺新聞跑馬燈最前面）</span>
+          <textarea id="input-announcements" class="field-input field-textarea" rows="4" placeholder="輸入你想顯示嘅自訂提醒、家庭通告或活動資訊…"></textarea>
+        </label>
+
+        <div class="field-row">
+          <label class="field-group">
+            <span class="field-label">跑馬燈滾動周期（秒，數值愈小愈快）</span>
+            <input id="input-ticker-speed" class="field-input" type="number" min="20" max="180" step="5" />
+          </label>
+          <label class="field-group checkbox-group">
+            <input id="input-autorotate" type="checkbox" checked />
+            <span>自動輪播新聞分類與頭條</span>
+          </label>
+        </div>
+      </div>
+
+      <div class="modal-footer">
+        <span class="modal-hint">快捷鍵：←/→ 切換新聞分類 · ↑/↓ 揀頭條 · S 設定 · F 全螢幕</span>
+        <div class="modal-actions">
+          <button id="btn-reset-settings" class="btn-secondary">重設預設</button>
+          <button id="btn-save-settings" class="btn-primary">儲存並套用</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="config.js?v=3"></script>
+  <script src="app.js?v=3"></script>
+</body>
+</html>

@@ -1,0 +1,33 @@
+// 青發街簡約公屋活動室預約系統預設設定
+window.ROOM_BOOKING_CONFIG = {
+  // 系統標題
+  appTitle: "青發街簡約公屋・活動室預約系統",
+
+  // 預設 Google Apps Script Web App 網址（留空即以「示範模式」運作，亦可在右上角 ⚙️ 或網址 ?api= 設定）
+  appsScriptUrl: "",
+
+  // 預設 2 間活動室名稱（連接 Google Sheet 後會自動讀取「設定」分頁嘅房名）
+  defaultRooms: [
+    "東華服務站(3座地下)",
+    "東華三院社區中心(3座地下)"
+  ],
+
+  // 預設活動分類（連接 Google Sheet 後會自動讀取「設定」分頁）
+  defaultCategories: [
+    "社區活動",
+    "工作坊",
+    "健康生活",
+    "講座",
+    "節日活動",
+    "內部會議",
+    "其他"
+  ],
+
+  // 時間下拉選單範圍（08:00 - 22:30，每 30 分鐘一格）
+  slotStartHour: 8,
+  slotEndHour: 22,
+  slotStepMin: 30,
+
+  // 活動看板主頁路徑
+  dashboardUrl: "../"
+};
