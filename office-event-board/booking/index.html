@@ -4,8 +4,9 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="robots" content="noindex, nofollow" />
+  <meta name="referrer" content="no-referrer" />
   <title>青發街簡約公屋・活動室預約系統</title>
-  <link rel="stylesheet" href="./booking.css?v=3" />
+  <link rel="stylesheet" href="./booking.css?v=4" />
 </head>
 <body>
   <div class="app-shell">
@@ -24,24 +25,35 @@
 
       <div class="topbar-actions">
         <button id="btnNewBooking" class="btn btn-primary" type="button">＋ 申請借用活動室</button>
-        <button id="btnScanPosters" class="btn btn-ghost is-hidden" type="button" title="立即掃描海報資料夾、更新 Google Form 報名人數及檢查滿額截龍">🔄 同步海報／人數</button>
+        <button id="btnScanPosters" class="btn btn-ghost is-hidden" type="button" title="立即掃描海報資料夾並同步海報連結至總表">🔍 掃描海報</button>
+        <button id="btnLockSession" class="btn btn-ghost is-hidden" type="button" title="登出並鎖定本頁（共用電腦離座用）">🔒 鎖定</button>
         <button id="btnRefresh" class="btn btn-ghost" type="button" title="重新載入預約">↻ 刷新</button>
         <button id="btnSettings" class="btn btn-ghost" type="button" title="連接 Google Sheet 與設定">⚙️ 總表設定</button>
-        <a id="linkDashboard" class="btn btn-ghost" href="../" target="_blank" rel="noopener">📺 活動看板</a>
+        <a id="linkDashboard" class="btn btn-ghost" href="../" target="_blank" rel="noopener noreferrer">📺 活動看板</a>
       </div>
     </header>
 
-    <!-- Poster Folder & Auto Form Created Success Banner -->
+    <!-- PIN Lock Screen (shown when Team PIN is enabled & not yet unlocked in this browser tab) -->
+    <section id="pinGateBanner" class="pin-gate-card is-hidden" role="region" aria-label="團隊存取碼驗證">
+      <div class="pin-gate-icon" aria-hidden="true">🔒</div>
+      <h2>此預約總表已啟用團隊密碼保護</h2>
+      <p class="help-text">為保障辦公室內部日程私隱，請先輸入團隊存取碼 (Team PIN) 以查看及管理活動室預約。密碼只暫存於目前分頁，關閉視窗即自動清除。</p>
+      <form id="pinGateForm" class="pin-gate-form">
+        <input id="pinGateInput" class="input" type="password" autocomplete="off" placeholder="請輸入團隊存取碼 (Team PIN)" required />
+        <button id="btnUnlockPin" class="btn btn-primary" type="submit">🔓 解鎖查看日程</button>
+      </form>
+      <div id="pinGateError" class="form-error is-hidden" style="margin-top:8px;"></div>
+    </section>
+
+    <!-- Poster Folder Created Success Banner -->
     <section id="posterSuccessBanner" class="poster-banner is-hidden" role="status">
       <div class="poster-banner-text">
-        <strong>🎉 已為「<span id="posterBannerTitle"></span>」自動準備好活動資源！</strong>
-        <div id="posterBannerSub">海報資料夾及報名表每 5 分鐘會自動偵測同步至總表及活動看板（滿額自動截龍）。</div>
+        <strong>📂 已為「<span id="posterBannerTitle"></span>」自動開好專屬海報資料夾！</strong>
+        <div id="posterBannerSub">將宣傳海報（JPG / PNG / PDF）拖入去後，系統每 5 分鐘會自動偵測並寫入總表及活動看板（切勿放入街坊個人資料）。</div>
       </div>
       <div class="poster-banner-actions">
-        <a id="btnOpenPosterFolder" class="btn btn-sm btn-primary is-hidden" href="#" target="_blank" rel="noopener noreferrer">📂 打開海報資料夾</a>
-        <a id="btnOpenFormAdmin" class="btn btn-sm btn-primary is-hidden" href="#" target="_blank" rel="noopener noreferrer">📋 查看報名表後台</a>
-        <button id="btnCopyRegUrlFromBanner" class="btn btn-sm btn-ghost is-hidden" type="button">🔗 複製報名連結</button>
-        <button id="btnScanNowFromBanner" class="btn btn-sm btn-ghost" type="button">🔄 立即同步</button>
+        <a id="btnOpenPosterFolder" class="btn btn-sm btn-primary" href="#" target="_blank" rel="noopener noreferrer">📂 打開海報資料夾</a>
+        <button id="btnScanNowFromBanner" class="btn btn-sm btn-ghost" type="button">🔍 放好海報・立即掃描</button>
         <button id="btnDismissPosterBanner" class="icon-close" type="button" aria-label="關閉">✕</button>
       </div>
     </section>
@@ -189,21 +201,12 @@
           </label>
 
           <div id="boardFieldsWrap" class="board-fields-grid">
-            <div id="autoFormOptionWrap" class="field field-span-2 auto-form-box">
-              <label class="switch-row">
-                <input id="fAutoCreateForm" type="checkbox" />
-                <div>
-                  <strong>📝 自動建立街坊報名 Google Form（含 1–4 人同行＋滿額自動截龍）</strong>
-                  <div class="help-text">系統會自動生成標準報名表（姓名、電話、座數單位、1–4人參加人數、備註）放進活動資料夾，每 5 分鐘自動統計總人數入總表，滿額自動停止報名！</div>
-                </div>
-              </label>
-            </div>
             <label class="field">
-              <span>總名額（留空＝不設上限；填寫數字可自動滿額截龍）</span>
+              <span>總名額（留空＝不設上限）</span>
               <input id="fCapacity" class="input" type="number" min="0" placeholder="例如：24" />
             </label>
             <label class="field">
-              <span>已報名人數（可留空或於總表串 Google Form）</span>
+              <span>已報名人數（可留空，或於試算表填 =COUNTA(...) 純數字公式自動更新）</span>
               <input id="fRegistered" class="input" type="number" min="0" placeholder="例如：0" />
             </label>
             <label class="field">
@@ -211,7 +214,7 @@
               <input id="fPosterUrl" class="input" type="url" placeholder="https://drive.google.com/..." />
             </label>
             <label class="field">
-              <span>Google Form 報名連結（選填，看板會出 QR Code）</span>
+              <span>Google Form 街坊報名連結（請人手貼入公開填表連結，本系統絕不讀取街坊私隱）</span>
               <input id="fRegUrl" class="input" type="url" placeholder="https://forms.gle/..." />
             </label>
             <label class="field field-span-2">
@@ -330,7 +333,8 @@
             <li>頂部揀函數 <code>setupWorkbook</code> 按 <strong>執行</strong>（首次會彈出 Google 權限確認 → 進階 → 前往專案 → 允許），試算表會自動加上 <strong>「活動室預約」</strong> 及 <strong>「設定」</strong> 分頁，並自動對接第 1 個分頁做看板同步。</li>
             <li>右上角按 <strong>部署 → 新增部署 → 類型選「網頁應用程式」</strong>：執行身分選「<strong>我</strong>」、誰可以存取選「<strong>所有人</strong>」→ 部署 → 複製個 <code>/exec</code> 網址貼入上面第 1 步即完成！</li>
             <li><strong>完全免改活動看板：</strong>因為系統會直接將「上活動看板＝是」嘅預約自動同步入你現有第 1 個「活動列表」分頁，你部辦公室電視看板會自動顯示新活動！（切記發佈 CSV 時只發佈第 1 個分頁，唔好公開「活動室預約」）</li>
-            <li><strong>（可選）啟用自動開海報資料夾：</strong>喺試算表 <strong>「設定」分頁搵到「海報主資料夾」嗰一行嘅 B 欄</strong>貼上共用海報主資料夾連結，日後新公開活動會自動開子資料夾，同事拖入海報後每 5 分鐘自動偵測並將海報連結寫入總表！</li>
+            <li><strong>私隱鎖定必做設定：</strong>請喺 Google 試算表 <strong>「設定」分頁第 4 行（團隊存取碼）</strong> 填寫密碼（啟用後外人就算攞到連結都完全睇唔到內部日程）；試算表共用權限及海報資料夾一律設為 <strong>「受限制 (Restricted)」</strong>，只加授權職員電郵！</li>
+            <li><strong>（可選）啟用自動開海報資料夾：</strong>喺 <strong>「設定」分頁「海報主資料夾」嗰行 B 欄</strong> 貼上共用海報主資料夾連結（只放宣傳海報，絕不放街坊報名表單），日後新公開活動會自動開子資料夾並每 5 分鐘自動偵測海報寫入總表！</li>
           </ol>
         </div>
       </div>
@@ -344,8 +348,8 @@
   <!-- Toast notification -->
   <div id="toast" class="toast is-hidden" role="status" aria-live="polite"></div>
 
-  <script src="./config.js?v=3"></script>
-  <script src="./booking-logic.js?v=3"></script>
-  <script src="./booking-app.js?v=3"></script>
+  <script src="./config.js?v=4"></script>
+  <script src="./booking-logic.js?v=4"></script>
+  <script src="./booking-app.js?v=4"></script>
 </body>
 </html>

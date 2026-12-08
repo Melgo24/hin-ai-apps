@@ -237,6 +237,39 @@ body {
   gap: 8px;
 }
 
+.pin-gate-card {
+  margin: 24px auto;
+  max-width: 480px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  padding: 28px 24px;
+  text-align: center;
+  box-shadow: var(--shadow);
+}
+
+.pin-gate-icon {
+  font-size: 2.2rem;
+  margin-bottom: 6px;
+}
+
+.pin-gate-card h2 {
+  margin: 0 0 8px;
+  font-size: 1.18rem;
+}
+
+.pin-gate-form {
+  margin-top: 16px;
+  display: flex;
+  gap: 8px;
+}
+
+@media (max-width: 600px) {
+  .pin-gate-form {
+    flex-direction: column;
+  }
+}
+
 /* Toolbar */
 .toolbar {
   margin-top: 14px;

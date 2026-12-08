@@ -169,7 +169,15 @@
       // ignore storage errors
     }
 
-    if (urlSheet) base.googleSheetUrl = urlSheet;
+    if (urlSheet) {
+      base.googleSheetUrl = urlSheet;
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(base));
+      } catch {}
+      try {
+        window.history.replaceState({}, "", window.location.pathname);
+      } catch {}
+    }
     if (urlTitle) base.boardTitle = urlTitle;
     if (base.boardTitle === "青發街活動資訊看板") base.boardTitle = "青發街簡約公屋活動資訊看板";
     if (urlBus === "all") base.showNearbyBus = true;
