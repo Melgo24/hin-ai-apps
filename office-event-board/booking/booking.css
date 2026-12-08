@@ -755,6 +755,26 @@ body {
 .badge-board { background: #e0f2fe; color: #0369a1; }
 .badge-internal { background: #f1f5f9; color: #475569; }
 .badge-cancelled { background: #fee2e2; color: #b91c1c; }
+.badge-warn { background: #fef3c7; color: #92400e; }
+
+.list-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.edit-series-hint {
+  background: #f0f9ff;
+  border: 1px solid #bae6fd;
+  color: #0369a1;
+  border-radius: 10px;
+  padding: 9px 12px;
+  font-size: 0.84rem;
+  line-height: 1.5;
+  margin-bottom: 12px;
+}
 
 .list-card-sub {
   font-size: 0.86rem;
