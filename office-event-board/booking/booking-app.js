@@ -203,10 +203,13 @@
     pinRequired: false,
     posterDriveEnabled: false,
     bookings: [],
-    view: "week", // "week" | "month" | "list"
+    view: "week", // "week" | "month" | "list" | "stats"
     roomFilter: "ALL",
     anchorDate: todayIso(),
     selectedDate: todayIso(),
+    statsYear: new Date().getFullYear(),
+    statsMonth: new Date().getMonth() + 1,
+    lastBannerRegUrl: "",
     activeDetailId: null,
     editRegisteredOriginal: "",
     editHasRegFormula: false,
@@ -266,7 +269,7 @@
       state.pinRequired = Boolean(data.config.pinRequired);
       state.posterDriveEnabled = Boolean(data.config.posterDriveEnabled);
     }
-    $("btnScanPosters").classList.toggle("is-hidden", !(isLiveMode() && state.posterDriveEnabled));
+    $("btnScanPosters").classList.toggle("is-hidden", !isLiveMode());
     if (state.roomFilter !== "ALL" && !state.rooms.includes(state.roomFilter)) {
       state.roomFilter = "ALL";
     }
@@ -596,6 +599,144 @@
     });
   }
 
+  function renderStatsView() {
+    const y = state.statsYear;
+    const m = state.statsMonth;
+    $("statsMonthLabel").textContent = `${y} 年 ${m} 月 場地及活動月結統計`;
+
+    const stats = Logic.computeMonthlyStats(state.bookings, y, m, state.rooms);
+    const body = $("statsReportBody");
+    const printedAt = new Date().toLocaleString("zh-HK", { hour12: false });
+
+    const roomCardsHtml = stats.byRoom
+      .map((r, idx) => {
+        const isB = idx === 1;
+        return `
+          <div class="room-stat-row">
+            <div class="room-stat-top">
+              <span><span class="room-dot ${isB ? "dot-b" : "dot-a"}"></span> ${escapeHtml(r.room)}</span>
+              <span>${r.hours} 小時（${r.sharePct}%）</span>
+            </div>
+            <div class="progress-track">
+              <div class="progress-fill ${isB ? "is-room-b" : ""}" style="width:${Math.min(100, r.sharePct)}%"></div>
+            </div>
+            <div class="room-stat-meta">
+              <span>總場次：<strong>${r.sessions}</strong></span>
+              <span>公開活動：<strong>${r.publicSessions}</strong> 節</span>
+              <span>內部使用：<strong>${r.internalSessions}</strong> 節</span>
+            </div>
+          </div>
+        `;
+      })
+      .join("");
+
+    const catRowsHtml = stats.byCategory.length
+      ? stats.byCategory
+          .map(
+            (c) => `<tr><td>${escapeHtml(c.category)}</td><td class="num">${c.events}</td><td class="num">${c.sessions}</td><td class="num">${c.hours}</td></tr>`
+          )
+          .join("")
+      : `<tr><td colspan="4" style="text-align:center;color:var(--text-muted)">本月未有紀錄</td></tr>`;
+
+    const staffRowsHtml = stats.byStaff.length
+      ? stats.byStaff
+          .map(
+            (s) => `<tr><td>${escapeHtml(s.staff)}</td><td class="num">${s.events}</td><td class="num">${s.sessions}</td><td class="num">${s.hours}</td><td class="num">${s.registered}</td></tr>`
+          )
+          .join("")
+      : `<tr><td colspan="5" style="text-align:center;color:var(--text-muted)">本月未有紀錄</td></tr>`;
+
+    const detailRowsHtml = stats.eventsList.length
+      ? stats.eventsList
+          .map((ev) => {
+            const quotaTxt = ev.capacity ? `${escapeHtml(ev.registered || "0")}/${escapeHtml(ev.capacity)}` : (ev.registered ? `${escapeHtml(ev.registered)}` : "—");
+            return `
+              <tr class="clickable-row" data-booking-id="${escapeHtml(ev.id)}">
+                <td style="white-space:nowrap">${escapeHtml(ev.date)}</td>
+                <td style="white-space:nowrap">${escapeHtml(ev.startTime)}–${escapeHtml(ev.endTime)}</td>
+                <td class="num">${ev.hours}h</td>
+                <td>${escapeHtml(ev.room)}</td>
+                <td><strong>${escapeHtml(ev.title)}</strong>${ev.note ? ` <span class="help-text">(${escapeHtml(ev.note)})</span>` : ""}</td>
+                <td>${escapeHtml(ev.staff)}</td>
+                <td>${ev.publishToBoard ? "公開" : "內部"}</td>
+                <td class="num">${quotaTxt}</td>
+              </tr>
+            `;
+          })
+          .join("")
+      : `<tr><td colspan="8" style="text-align:center;padding:24px;color:var(--text-muted)">${y} 年 ${m} 月暫時未有活動室借用紀錄</td></tr>`;
+
+    body.innerHTML = `
+      <div class="stats-print-header">
+        <h2>青發街簡約公屋・活動室月度使用及活動統計報告（${y} 年 ${m} 月）</h2>
+        <p>列印時間：${escapeHtml(printedAt)} · 統計範圍：已確認借用紀錄（已排除已取消場次；多節活動之報名人數已去重）</p>
+      </div>
+
+      <div class="stats-kpi-grid">
+        <div class="kpi-card">
+          <div class="kpi-label">總借用場次</div>
+          <div class="kpi-value">${stats.totalSessions} <span style="font-size:0.9rem;font-weight:600">節</span></div>
+          <div class="kpi-sub">獨立活動共 ${stats.totalEvents} 項</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">總場地使用時數</div>
+          <div class="kpi-value">${stats.totalHours} <span style="font-size:0.9rem;font-weight:600">小時</span></div>
+          <div class="kpi-sub">合計兩間活動室</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">公開街坊活動 vs 內部</div>
+          <div class="kpi-value">${stats.publicEvents} <span style="font-size:0.95rem;color:var(--text-sub)">/ ${stats.internalEvents}</span></div>
+          <div class="kpi-sub">公開上看板 / 內部使用</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">累計報名人次</div>
+          <div class="kpi-value">${stats.totalRegistered} <span style="font-size:0.9rem;font-weight:600">人</span></div>
+          <div class="kpi-sub">${stats.totalCapacity > 0 ? `設名額活動總容量 ${stats.totalCapacity} 人` : "已自動為多節活動去重"}</div>
+        </div>
+      </div>
+
+      <div class="stats-panel">
+        <h3>🏢 兩間活動室使用率對比</h3>
+        ${roomCardsHtml}
+      </div>
+
+      <div class="stats-two-col">
+        <div class="stats-panel">
+          <h3>🏷️ 按活動分類統計</h3>
+          <div style="overflow-x:auto">
+            <table class="stats-table">
+              <thead><tr><th>分類</th><th class="num">活動數</th><th class="num">場次</th><th class="num">時數</th></tr></thead>
+              <tbody>${catRowsHtml}</tbody>
+            </table>
+          </div>
+        </div>
+        <div class="stats-panel">
+          <h3>👤 按負責同事統計</h3>
+          <div style="overflow-x:auto">
+            <table class="stats-table">
+              <thead><tr><th>同事</th><th class="num">活動數</th><th class="num">場次</th><th class="num">時數</th><th class="num">報名人次</th></tr></thead>
+              <tbody>${staffRowsHtml}</tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <div class="stats-panel">
+        <h3>📋 ${y} 年 ${m} 月活動室借用明細</h3>
+        <div style="overflow-x:auto">
+          <table class="stats-table">
+            <thead>
+              <tr><th>日期</th><th>時間</th><th class="num">時數</th><th>活動室</th><th>活動名稱</th><th>同事</th><th>性質</th><th class="num">報名/名額</th></tr>
+            </thead>
+            <tbody>${detailRowsHtml}</tbody>
+          </table>
+        </div>
+      </div>
+    `;
+
+    bindDynamicBookingClicks(body);
+  }
+
   function renderAll() {
     $("appTitle").textContent = CFG.appTitle || "青發街簡約公屋・活動室預約系統";
     if (CFG.dashboardUrl) $("linkDashboard").href = CFG.dashboardUrl;
@@ -605,16 +746,20 @@
     $("tabWeek").classList.toggle("is-active", state.view === "week");
     $("tabMonth").classList.toggle("is-active", state.view === "month");
     $("tabList").classList.toggle("is-active", state.view === "list");
+    $("tabStats").classList.toggle("is-active", state.view === "stats");
 
     $("weekView").classList.toggle("is-hidden", state.view !== "week");
     $("monthView").classList.toggle("is-hidden", state.view !== "month");
     $("listView").classList.toggle("is-hidden", state.view !== "list");
-    $("calendarNav").classList.toggle("is-hidden", state.view === "list");
+    $("statsView").classList.toggle("is-hidden", state.view !== "stats");
+    $("calendarNav").classList.toggle("is-hidden", state.view === "list" || state.view === "stats");
     $("listFilterBar").classList.toggle("is-hidden", state.view !== "list");
+    $("roomLegend").classList.toggle("is-hidden", state.view === "stats");
 
     if (state.view === "week") renderWeekView();
     else if (state.view === "month") renderMonthView();
-    else renderListView();
+    else if (state.view === "list") renderListView();
+    else renderStatsView();
   }
 
   // --- Booking Create / Edit Modal ---
@@ -764,14 +909,21 @@
     $("fCapacity").value = isEdit ? (editBooking.capacity || "") : "";
     $("fRegistered").value = isEdit ? (editBooking.registered || "") : "";
     state.editRegisteredOriginal = isEdit ? String(editBooking.registered || "").trim() : "";
-    state.editHasRegFormula = isEdit ? Boolean(editBooking.hasRegisteredFormula) : false;
+    const hasAutoForm = isEdit && Boolean(editBooking.formId);
+    state.editHasRegFormula = isEdit ? (Boolean(editBooking.hasRegisteredFormula) || hasAutoForm) : false;
     $("fRegistered").disabled = state.editHasRegFormula;
-    $("fRegistered").placeholder = state.editHasRegFormula
-      ? "由 Google Form 公式自動計算（於試算表管理）"
-      : "例如：0";
+    $("fRegistered").placeholder = hasAutoForm
+      ? "由自動建立之 Google Form 自動統計（請於表單查看／管理回覆）"
+      : (state.editHasRegFormula ? "由 Google Form 公式自動計算（於試算表管理）" : "例如：0");
     $("fPosterUrl").value = isEdit ? (editBooking.posterUrl || "") : "";
     $("fRegUrl").value = isEdit ? (editBooking.regUrl || "") : "";
     $("fSummary").value = isEdit ? (editBooking.summary || "") : "";
+
+    // Show auto-create Google Form toggle ONLY when creating a new booking in Live mode
+    $("autoFormOptionWrap").classList.toggle("is-hidden", isEdit || !isLiveMode());
+    $("fAutoCreateForm").checked = false;
+    $("fRegUrl").disabled = false;
+    $("fRegUrl").placeholder = "https://forms.gle/...";
 
     $("boardFieldsWrap").classList.toggle("is-hidden", !$("fPublishToBoard").checked);
     $("pinFieldWrap").classList.toggle("is-hidden", !state.pinRequired);
@@ -816,8 +968,9 @@
     const editId = $("editBookingId").value.trim();
     const isEdit = Boolean(editId);
     const sessions = collectFormSessions();
+    const autoCreateForm = !isEdit && $("fPublishToBoard").checked && $("fAutoCreateForm").checked;
     const posterRaw = $("fPosterUrl").value.trim();
-    const regRaw = $("fRegUrl").value.trim();
+    const regRaw = autoCreateForm ? "" : $("fRegUrl").value.trim();
     if (posterRaw && !Logic.isSafeHttpUrl(posterRaw)) {
       errBox.textContent = "活動海報連結必須為 http:// 或 https:// 網址";
       errBox.classList.remove("is-hidden");
@@ -834,6 +987,7 @@
       staff: $("fStaff").value.trim(),
       category: $("fCategory").value,
       publishToBoard: $("fPublishToBoard").checked,
+      autoCreateForm,
       capacity: $("fCapacity").value.trim(),
       registered: $("fRegistered").value.trim(),
       registeredDirty: isEdit ? (!state.editHasRegFormula && $("fRegistered").value.trim() !== state.editRegisteredOriginal) : true,
@@ -1009,13 +1163,32 @@
       closeBookingModal();
       renderAll();
 
-      if (resp.posterFolderCreated && resp.posterFolderUrl && Logic.isSafeHttpUrl(resp.posterFolderUrl)) {
+      const hasFolder = Boolean(resp.posterFolderCreated && resp.posterFolderUrl && Logic.isSafeHttpUrl(resp.posterFolderUrl));
+      const hasForm = Boolean(resp.formCreated && resp.formEditUrl && Logic.isSafeHttpUrl(resp.formEditUrl));
+      const hasRegUrl = Boolean(resp.formCreated && resp.regUrl && Logic.isSafeHttpUrl(resp.regUrl));
+
+      if (hasFolder || hasForm) {
         $("posterBannerTitle").textContent = payload.title;
-        $("btnOpenPosterFolder").href = resp.posterFolderUrl;
+        const parts = [];
+        if (hasFolder) parts.push("已建立專屬海報資料夾（放入海報後每 5 分鐘自動上看板）");
+        if (hasForm) parts.push("已自動生成街坊報名 Google Form（1–4 人同行，滿額自動截龍）");
+        $("posterBannerSub").textContent = parts.join("；") + "。";
+
+        $("btnOpenPosterFolder").classList.toggle("is-hidden", !hasFolder);
+        if (hasFolder) $("btnOpenPosterFolder").href = resp.posterFolderUrl;
+
+        $("btnOpenFormAdmin").classList.toggle("is-hidden", !hasForm);
+        if (hasForm) $("btnOpenFormAdmin").href = resp.formEditUrl;
+
+        state.lastBannerRegUrl = hasRegUrl ? resp.regUrl : "";
+        $("btnCopyRegUrlFromBanner").classList.toggle("is-hidden", !hasRegUrl);
+
         $("posterSuccessBanner").classList.remove("is-hidden");
-        showToast("預約成功！已自動建立海報資料夾並同步活動看板。");
-      } else if (resp.posterFolderWarning) {
-        showToast(`預約已儲存，但自動開海報資料夾失敗：${resp.posterFolderWarning}`);
+        const warnText = [resp.posterFolderWarning, resp.formWarning].filter(Boolean).join("；");
+        showToast(warnText ? `預約已儲存（提醒：${warnText}）` : "預約成功！已自動建立資源並同步活動看板。");
+      } else if (resp.posterFolderWarning || resp.formWarning) {
+        const warnText = [resp.posterFolderWarning, resp.formWarning].filter(Boolean).join("；");
+        showToast(`預約已儲存，但自動建立失敗：${warnText}`);
       } else {
         showToast(isEdit ? "已更新預約並自動同步活動看板！" : "預約成功！已寫入總表並同步活動看板。");
       }
@@ -1070,6 +1243,10 @@
     const groupFolderUrl = b.posterFolderUrl || (groupSiblings.find((s) => s.posterFolderUrl) || {}).posterFolderUrl || "";
     if (groupFolderUrl && Logic.isSafeHttpUrl(groupFolderUrl)) {
       rows.push(["海報資料夾", `<a class="btn btn-sm btn-primary" href="${escapeHtml(groupFolderUrl)}" target="_blank" rel="noopener noreferrer">📂 打開海報資料夾上載海報</a>`]);
+    }
+    const groupFormEditUrl = b.formEditUrl || (groupSiblings.find((s) => s.formEditUrl) || {}).formEditUrl || "";
+    if (groupFormEditUrl && Logic.isSafeHttpUrl(groupFormEditUrl)) {
+      rows.push(["報名表後台", `<a class="btn btn-sm btn-ghost" href="${escapeHtml(groupFormEditUrl)}" target="_blank" rel="noopener noreferrer">📋 查看報名名單 / 管理表單</a>`]);
     }
     if (b.posterUrl && Logic.isSafeHttpUrl(b.posterUrl)) {
       rows.push(["海報連結", `<a href="${escapeHtml(b.posterUrl)}" target="_blank" rel="noopener noreferrer">${escapeHtml(b.posterUrl)}</a>`]);
@@ -1182,7 +1359,7 @@
       .map((row) =>
         row
           .map((cell) => {
-            const s = String(cell == null ? "" : cell);
+            const s = typeof cell === "number" ? String(cell) : Logic.sanitizeSheetText(cell);
             if (/[",\r\n]/.test(s)) return `"${s.replace(/"/g, '""')}"`;
             return s;
           })
@@ -1263,7 +1440,7 @@
 
   async function handleCopyAppsScript() {
     try {
-      const res = await fetch("./apps-script/Code.gs?v=2", { cache: "no-store" });
+      const res = await fetch("./apps-script/Code.gs?v=3", { cache: "no-store" });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const text = await res.text();
       await navigator.clipboard.writeText(text);
@@ -1311,12 +1488,15 @@
         state.bookings = resp.bookings;
         renderAll();
       }
-      if (resp.updatedGroups > 0) {
-        showToast(`✅ 偵測到 ${resp.updatedGroups} 個活動海報更新，已自動寫入總表及活動看板！`);
+      const msgParts = [];
+      if (resp.updatedGroups > 0) msgParts.push(`${resp.updatedGroups} 個活動海報`);
+      if (resp.updatedForms > 0) msgParts.push(`${resp.updatedForms} 份報名表人數`);
+      if (msgParts.length > 0) {
+        showToast(`✅ 已自動更新：${msgParts.join("、")}，並同步至活動看板！`);
       } else if (Array.isArray(resp.warnings) && resp.warnings.length > 0) {
         showToast(`⚠️ ${resp.warnings[0]}`);
       } else {
-        showToast(`已掃描 ${resp.scannedGroups || 0} 個進行中活動海報資料夾，暫未見新海報更新。`);
+        showToast(`已掃描 ${resp.scannedGroups || 0} 個海報夾及 ${resp.scannedForms || 0} 份報名表，全部已係最新狀態。`);
       }
     } catch (err) {
       showToast(`掃描失敗：${err.message || err}`);
@@ -1335,6 +1515,13 @@
     $("btnNewBooking").addEventListener("click", () => openBookingModal());
     $("btnScanPosters").addEventListener("click", handleScanPosters);
     $("btnScanNowFromBanner").addEventListener("click", handleScanPosters);
+    $("btnCopyRegUrlFromBanner").addEventListener("click", async () => {
+      if (!state.lastBannerRegUrl) return;
+      try {
+        await navigator.clipboard.writeText(state.lastBannerRegUrl);
+        showToast("✅ 已複製街坊報名 Google Form 連結！");
+      } catch {}
+    });
     $("btnDismissPosterBanner").addEventListener("click", () => $("posterSuccessBanner").classList.add("is-hidden"));
     $("btnRefresh").addEventListener("click", () => fetchLiveData());
     $("btnSettings").addEventListener("click", openSettingsModal);
@@ -1351,6 +1538,41 @@
     $("tabWeek").addEventListener("click", () => { state.view = "week"; renderAll(); });
     $("tabMonth").addEventListener("click", () => { state.view = "month"; renderAll(); });
     $("tabList").addEventListener("click", () => { state.view = "list"; renderAll(); });
+    $("tabStats").addEventListener("click", () => { state.view = "stats"; renderAll(); });
+
+    $("btnStatsPrev").addEventListener("click", () => {
+      state.statsMonth -= 1;
+      if (state.statsMonth < 1) { state.statsMonth = 12; state.statsYear -= 1; }
+      renderStatsView();
+    });
+    $("btnStatsNext").addEventListener("click", () => {
+      state.statsMonth += 1;
+      if (state.statsMonth > 12) { state.statsMonth = 1; state.statsYear += 1; }
+      renderStatsView();
+    });
+    $("btnStatsThisMonth").addEventListener("click", () => {
+      const now = new Date();
+      state.statsYear = now.getFullYear();
+      state.statsMonth = now.getMonth() + 1;
+      renderStatsView();
+    });
+    $("btnExportStatsCsv").addEventListener("click", () => {
+      const stats = Logic.computeMonthlyStats(state.bookings, state.statsYear, state.statsMonth, state.rooms);
+      const csv = Logic.buildMonthlyStatsCsv(stats);
+      const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `青發街活動室月結統計_${stats.monthKey}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      showToast(`✅ 已匯出 ${stats.monthKey} 月結統計 CSV！`);
+    });
+    $("btnPrintStats").addEventListener("click", () => {
+      window.print();
+    });
 
     $("btnPrevPeriod").addEventListener("click", () => {
       if (state.view === "week") {
@@ -1398,7 +1620,23 @@
     $("bookingForm").addEventListener("submit", handleBookingSubmit);
 
     $("fPublishToBoard").addEventListener("change", () => {
-      $("boardFieldsWrap").classList.toggle("is-hidden", !$("fPublishToBoard").checked);
+      const on = $("fPublishToBoard").checked;
+      $("boardFieldsWrap").classList.toggle("is-hidden", !on);
+      if (!on) {
+        $("fAutoCreateForm").checked = false;
+        $("fRegUrl").disabled = false;
+      }
+    });
+
+    $("fAutoCreateForm").addEventListener("change", () => {
+      const auto = $("fAutoCreateForm").checked;
+      $("fRegUrl").disabled = auto;
+      if (auto) {
+        $("fRegUrl").value = "";
+        $("fRegUrl").placeholder = "系統會自動生成 Google Form 並填入連結";
+      } else {
+        $("fRegUrl").placeholder = "https://forms.gle/...";
+      }
     });
 
     $("fCategory").addEventListener("change", () => {
