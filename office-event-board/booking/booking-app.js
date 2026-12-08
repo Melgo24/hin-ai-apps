@@ -201,6 +201,7 @@
     rooms: [],
     categories: [],
     pinRequired: false,
+    posterDriveEnabled: false,
     bookings: [],
     view: "week", // "week" | "month" | "list"
     roomFilter: "ALL",
@@ -263,7 +264,9 @@
         state.categories = data.config.categories;
       }
       state.pinRequired = Boolean(data.config.pinRequired);
+      state.posterDriveEnabled = Boolean(data.config.posterDriveEnabled);
     }
+    $("btnScanPosters").classList.toggle("is-hidden", !(isLiveMode() && state.posterDriveEnabled));
     if (state.roomFilter !== "ALL" && !state.rooms.includes(state.roomFilter)) {
       state.roomFilter = "ALL";
     }
@@ -277,6 +280,9 @@
       state.rooms = state.settings.rooms.slice();
       state.categories = state.settings.categories.slice();
       state.pinRequired = false;
+      state.posterDriveEnabled = false;
+      $("btnScanPosters").classList.add("is-hidden");
+      $("posterSuccessBanner").classList.add("is-hidden");
       if (state.roomFilter !== "ALL" && !state.rooms.includes(state.roomFilter)) {
         state.roomFilter = "ALL";
       }
@@ -1002,7 +1008,17 @@
       state.selectedDate = validation.normalizedSessions[0].date;
       closeBookingModal();
       renderAll();
-      showToast(isEdit ? "已更新預約並自動同步活動看板！" : "預約成功！已寫入總表並同步活動看板。");
+
+      if (resp.posterFolderCreated && resp.posterFolderUrl && Logic.isSafeHttpUrl(resp.posterFolderUrl)) {
+        $("posterBannerTitle").textContent = payload.title;
+        $("btnOpenPosterFolder").href = resp.posterFolderUrl;
+        $("posterSuccessBanner").classList.remove("is-hidden");
+        showToast("預約成功！已自動建立海報資料夾並同步活動看板。");
+      } else if (resp.posterFolderWarning) {
+        showToast(`預約已儲存，但自動開海報資料夾失敗：${resp.posterFolderWarning}`);
+      } else {
+        showToast(isEdit ? "已更新預約並自動同步活動看板！" : "預約成功！已寫入總表並同步活動看板。");
+      }
     } catch (err) {
       errBox.textContent = `連線失敗：${err.message || err}`;
       errBox.classList.remove("is-hidden");
@@ -1051,6 +1067,10 @@
     }
     if (b.capacity) rows.push(["報名名額", `已報名 ${escapeHtml(b.registered || "0")} / 總名額 ${escapeHtml(b.capacity)}`]);
     if (b.note) rows.push(["場次備註", escapeHtml(b.note)]);
+    const groupFolderUrl = b.posterFolderUrl || (groupSiblings.find((s) => s.posterFolderUrl) || {}).posterFolderUrl || "";
+    if (groupFolderUrl && Logic.isSafeHttpUrl(groupFolderUrl)) {
+      rows.push(["海報資料夾", `<a class="btn btn-sm btn-primary" href="${escapeHtml(groupFolderUrl)}" target="_blank" rel="noopener noreferrer">📂 打開海報資料夾上載海報</a>`]);
+    }
     if (b.posterUrl && Logic.isSafeHttpUrl(b.posterUrl)) {
       rows.push(["海報連結", `<a href="${escapeHtml(b.posterUrl)}" target="_blank" rel="noopener noreferrer">${escapeHtml(b.posterUrl)}</a>`]);
     }
@@ -1230,6 +1250,7 @@
       state.settings.apiUrl = url;
       saveSettings();
       refreshShareLinkBox();
+      $("posterSuccessBanner").classList.add("is-hidden");
       applyLoadedPayload(data);
       renderAll();
       msgEl.classList.add("is-ok");
@@ -1242,7 +1263,7 @@
 
   async function handleCopyAppsScript() {
     try {
-      const res = await fetch("./apps-script/Code.gs?v=1", { cache: "no-store" });
+      const res = await fetch("./apps-script/Code.gs?v=2", { cache: "no-store" });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const text = await res.text();
       await navigator.clipboard.writeText(text);
@@ -1252,10 +1273,69 @@
     }
   }
 
+  async function handleScanPosters() {
+    if (!isLiveMode() || state.isSubmitting) return;
+
+    let pin = state.settings.teamPin || "";
+    if (state.pinRequired && !pin) {
+      pin = window.prompt("請輸入團隊存取碼 (Team PIN) 以掃描海報資料夾：") || "";
+      if (!pin.trim()) return;
+      pin = pin.trim();
+    }
+
+    const topBtn = $("btnScanPosters");
+    const bannerBtn = $("btnScanNowFromBanner");
+    const prevTop = topBtn.textContent;
+    const prevBanner = bannerBtn.textContent;
+    state.isSubmitting = true;
+    topBtn.disabled = true;
+    bannerBtn.disabled = true;
+    topBtn.textContent = "掃描中...";
+    bannerBtn.textContent = "掃描中...";
+
+    try {
+      const resp = await postToAppsScript({ action: "scanPosters", pin });
+      if (!resp.ok) {
+        if (resp.code === "UNAUTHORIZED") {
+          state.settings.teamPin = "";
+          saveSettings();
+        }
+        showToast(resp.message || "掃描海報失敗");
+        return;
+      }
+      if (pin) {
+        state.settings.teamPin = pin;
+        saveSettings();
+      }
+      if (Array.isArray(resp.bookings)) {
+        state.bookings = resp.bookings;
+        renderAll();
+      }
+      if (resp.updatedGroups > 0) {
+        showToast(`✅ 偵測到 ${resp.updatedGroups} 個活動海報更新，已自動寫入總表及活動看板！`);
+      } else if (Array.isArray(resp.warnings) && resp.warnings.length > 0) {
+        showToast(`⚠️ ${resp.warnings[0]}`);
+      } else {
+        showToast(`已掃描 ${resp.scannedGroups || 0} 個進行中活動海報資料夾，暫未見新海報更新。`);
+      }
+    } catch (err) {
+      showToast(`掃描失敗：${err.message || err}`);
+    } finally {
+      state.isSubmitting = false;
+      topBtn.disabled = false;
+      bannerBtn.disabled = false;
+      topBtn.textContent = prevTop;
+      bannerBtn.textContent = prevBanner;
+    }
+  }
+
   // --- Wire Events ---
 
   function bindStaticEvents() {
     $("btnNewBooking").addEventListener("click", () => openBookingModal());
+    $("btnScanPosters").addEventListener("click", handleScanPosters);
+    $("btnScanNowFromBanner").addEventListener("click", handleScanPosters);
+    $("btnDismissPosterBanner").addEventListener("click", () => $("posterSuccessBanner").classList.add("is-hidden"));
     $("btnRefresh").addEventListener("click", () => fetchLiveData());
     $("btnSettings").addEventListener("click", openSettingsModal);
     $("btnBannerSetup").addEventListener("click", openSettingsModal);

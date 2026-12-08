@@ -13,6 +13,60 @@ function createMockSpreadsheetEnv(prepopulateTab1Rows = null) {
   let lockAcquired = 0;
   let lockReleased = 0;
 
+  // Mock Google Drive folders & files
+  const driveFolders = new Map();
+  let folderSeq = 0;
+  function makeDriveFolder(id, name) {
+    const subFolders = [];
+    const files = [];
+    const fObj = {
+      _id: id,
+      _name: name,
+      _subFolders: subFolders,
+      _files: files,
+      getId: () => id,
+      getName: () => name,
+      getUrl: () => `https://drive.google.com/drive/folders/${id}`,
+      createFolder(subName) {
+        folderSeq++;
+        const subId = `SUBFOLDER_${folderSeq}`;
+        const sub = makeDriveFolder(subId, subName);
+        subFolders.push(sub);
+        driveFolders.set(subId, sub);
+        return sub;
+      },
+      getFiles() {
+        let idx = 0;
+        return {
+          hasNext: () => idx < files.length,
+          next: () => files[idx++]
+        };
+      },
+      _addMockFile({ id: fId, name: fName, mimeType, lastUpdatedMs, trashed = false }) {
+        let sharingCalls = 0;
+        const fileObj = {
+          getId: () => fId,
+          getName: () => fName,
+          getMimeType: () => mimeType,
+          getLastUpdated: () => new Date(lastUpdatedMs),
+          isTrashed: () => trashed,
+          getUrl: () => `https://drive.google.com/file/d/${fId}/view?usp=drivesdk`,
+          setSharing() { sharingCalls++; },
+          _getSharingCalls: () => sharingCalls
+        };
+        files.push(fileObj);
+        return fileObj;
+      }
+    };
+    driveFolders.set(id, fObj);
+    return fObj;
+  }
+
+  // Seed mock root Drive folder
+  makeDriveFolder("ROOT_POSTER_FOLDER_ID", "For AI tools Hin");
+
+  const installedTriggers = [];
+
   function makeSheet(name) {
     const data = [];
     const sheetObj = {
@@ -195,6 +249,34 @@ function createMockSpreadsheetEnv(prepopulateTab1Rows = null) {
     Session: {
       getScriptTimeZone: () => "Asia/Hong_Kong"
     },
+    DriveApp: {
+      Access: { ANYONE_WITH_LINK: "ANYONE_WITH_LINK" },
+      Permission: { VIEW: "VIEW" },
+      getFolderById(id) {
+        if (!driveFolders.has(id)) throw new Error("Folder not found: " + id);
+        return driveFolders.get(id);
+      }
+    },
+    ScriptApp: {
+      getProjectTriggers: () => installedTriggers.slice(),
+      newTrigger(fnName) {
+        return {
+          timeBased() {
+            return {
+              everyMinutes(m) {
+                return {
+                  create() {
+                    const t = { getHandlerFunction: () => fnName, _everyMinutes: m };
+                    installedTriggers.push(t);
+                    return t;
+                  }
+                };
+              }
+            };
+          }
+        };
+      }
+    },
     console,
     Date,
     Math,
@@ -217,6 +299,8 @@ function createMockSpreadsheetEnv(prepopulateTab1Rows = null) {
   return {
     sandbox,
     sheets,
+    driveFolders,
+    installedTriggers,
     getLockStats: () => ({ lockAcquired, lockReleased })
   };
 }
@@ -412,4 +496,160 @@ test("Apps Script Code.gs: non-destructive sync into existing 活動列表 prese
   const locks = getLockStats();
   assert.ok(locks.lockAcquired > 0);
   assert.equal(locks.lockAcquired, locks.lockReleased);
+});
+
+test("Apps Script Code.gs: auto-creates Drive poster folder for public bookings and detects newest poster file into 活動列表", () => {
+  const ROOM_1 = "東華服務站(3座地下)";
+  const existingTab1 = [
+    ["活動名稱", "日期", "時間", "地點", "分類", "總名額", "已報名", "海報連結", "報名連結", "簡介", "顯示"]
+  ];
+  const env = createMockSpreadsheetEnv(existingTab1);
+  const { sandbox, sheets, driveFolders, installedTriggers } = env;
+
+  sandbox.setupWorkbook();
+
+  // Verify 5-min trigger is installed idempotently (calling setupWorkbook twice still leaves 1 trigger)
+  sandbox.setupWorkbook();
+  assert.equal(installedTriggers.filter((t) => t.getHandlerFunction() === "scanPosterFolders").length, 1);
+
+  // Configure root poster folder URL in 設定!B5
+  const settingsSheet = sheets.get("設定");
+  settingsSheet.getRange(5, 2).setValue("https://drive.google.com/drive/folders/ROOT_POSTER_FOLDER_ID?usp=sharing");
+
+  const getCfg = parseResp(sandbox.doGet({ parameter: {} }));
+  assert.equal(getCfg.config.posterDriveEnabled, true);
+
+  // 1. Internal meeting (publishToBoard=false) must NOT create a poster subfolder
+  const internalResp = parseResp(
+    sandbox.doPost({
+      postData: {
+        contents: JSON.stringify({
+          action: "create",
+          payload: {
+            title: "職員例會",
+            staff: "IC",
+            publishToBoard: false,
+            sessions: [{ room: ROOM_1, date: "2026-12-10", startTime: "09:00", endTime: "10:00" }]
+          }
+        })
+      }
+    })
+  );
+  assert.equal(internalResp.ok, true);
+  assert.equal(internalResp.posterFolderUrl || "", "");
+  assert.equal(driveFolders.get("ROOT_POSTER_FOLDER_ID")._subFolders.length, 0);
+
+  // 2. Public multi-session booking auto-creates ONE subfolder and returns posterFolderUrl
+  const pubResp = parseResp(
+    sandbox.doPost({
+      postData: {
+        contents: JSON.stringify({
+          action: "create",
+          payload: {
+            title: "冬至湯圓工作坊",
+            staff: "阿文",
+            publishToBoard: true,
+            sessions: [
+              { room: ROOM_1, date: "2026-12-18", startTime: "14:00", endTime: "16:00", note: "第一場" },
+              { room: ROOM_1, date: "2026-12-19", startTime: "14:00", endTime: "16:00", note: "第二場" }
+            ]
+          }
+        })
+      }
+    })
+  );
+  assert.equal(pubResp.ok, true);
+  assert.match(pubResp.posterFolderUrl, /^https:\/\/drive\.google\.com\/drive\/folders\/SUBFOLDER_1$/);
+  const createdSub = driveFolders.get("SUBFOLDER_1");
+  assert.ok(createdSub);
+  assert.match(createdSub.getName(), /2026-12-18_冬至湯圓工作坊/);
+
+  // 3. Drop non-poster .txt + older v1 JPG + newer v2 PNG into subfolder -> scanPosterFolders picks newest v2 PNG!
+  createdSub._addMockFile({ id: "FILE_TXT", name: "notes.txt", mimeType: "text/plain", lastUpdatedMs: 3000 });
+  createdSub._addMockFile({ id: "FILE_V1", name: "poster_v1.jpg", mimeType: "image/jpeg", lastUpdatedMs: 1000 });
+  const v2File = createdSub._addMockFile({ id: "FILE_V2", name: "poster_v2.png", mimeType: "image/png", lastUpdatedMs: 2000 });
+
+  const scanResp = parseResp(
+    sandbox.doPost({
+      postData: { contents: JSON.stringify({ action: "scanPosters" }) }
+    })
+  );
+  assert.equal(scanResp.ok, true);
+  assert.equal(scanResp.updatedGroups, 1);
+  assert.equal(v2File._getSharingCalls(), 1);
+
+  // Poster URL must now appear in BOTH 活動室預約 rows AND Tab 1 (活動列表) column H (index 7)!
+  const boardData = sheets.get("工作表1")._data;
+  assert.equal(boardData[1][0], "冬至湯圓工作坊");
+  assert.equal(boardData[1][7], "https://drive.google.com/file/d/FILE_V2/view?usp=drivesdk");
+  assert.equal(scanResp.bookings.filter((b) => b.title === "冬至湯圓工作坊" && b.posterUrl === "https://drive.google.com/file/d/FILE_V2/view?usp=drivesdk").length, 2);
+
+  // 4. Editing Session 2 must reuse existing folder (no duplicate folder created, posterFolderCreated=false)
+  const secondId = pubResp.createdIds[1];
+  const editS2Resp = parseResp(
+    sandbox.doPost({
+      postData: {
+        contents: JSON.stringify({
+          action: "update",
+          bookingId: secondId,
+          payload: {
+            title: "冬至湯圓工作坊（改名）",
+            room: ROOM_1,
+            date: "2026-12-19",
+            startTime: "15:00",
+            endTime: "17:00",
+            staff: "阿文",
+            publishToBoard: true,
+            note: "第二場"
+          }
+        })
+      }
+    })
+  );
+  assert.equal(editS2Resp.ok, true);
+  assert.equal(editS2Resp.posterFolderCreated, false);
+  assert.equal(driveFolders.get("ROOT_POSTER_FOLDER_ID")._subFolders.length, 1);
+
+  // 5. Past completed event (2020-01-01) must be skipped during scan to protect Drive quota
+  const pastResp = parseResp(
+    sandbox.doPost({
+      postData: {
+        contents: JSON.stringify({
+          action: "create",
+          payload: {
+            title: "舊活動測試",
+            staff: "阿文",
+            publishToBoard: true,
+            sessions: [{ room: ROOM_1, date: "2020-01-01", startTime: "10:00", endTime: "11:00" }]
+          }
+        })
+      }
+    })
+  );
+  assert.equal(pastResp.ok, true);
+
+  // 6. Trashing all poster files in active event's folder clears stale Drive link from 活動列表
+  createdSub._files.length = 0;
+  // 7. Team PIN protects scanPosters endpoint
+  settingsSheet.getRange(4, 2).setValue("9988");
+  const unauthScan = parseResp(
+    sandbox.doPost({
+      postData: { contents: JSON.stringify({ action: "scanPosters" }) }
+    })
+  );
+  assert.equal(unauthScan.ok, false);
+  assert.equal(unauthScan.code, "UNAUTHORIZED");
+
+  const authScan = parseResp(
+    sandbox.doPost({
+      postData: { contents: JSON.stringify({ action: "scanPosters", pin: "9988" }) }
+    })
+  );
+  assert.equal(authScan.ok, true);
+  // Only the 1 upcoming event should be scanned (2020-01-01 past event skipped!)
+  assert.equal(authScan.scannedGroups, 1);
+  // Stale trashed poster link should be cleared on Tab 1
+  const updatedBoard = sheets.get("工作表1")._data;
+  const winterRow = updatedBoard.find((r) => r && r[0] === "冬至湯圓工作坊（改名）");
+  assert.equal(winterRow[7], "");
 });

@@ -18,7 +18,7 @@ var BOOKING_HEADERS = [
   "預約編號", "活動群組編號", "活動名稱", "活動室", "日期",
   "開始時間", "結束時間", "負責同事", "分類", "總名額",
   "已報名", "海報連結", "報名連結", "簡介", "上活動看板",
-  "狀態", "備註", "更新時間"
+  "狀態", "備註", "更新時間", "海報資料夾"
 ];
 
 var BOARD_HEADERS = [
@@ -38,6 +38,8 @@ function onOpen() {
       .createMenu("🏢 活動室預約系統")
       .addItem("1. 初始化 / 檢查工作表", "setupWorkbook")
       .addItem("2. 立即同步至活動看板分頁", "syncDashboardSheet")
+      .addItem("3. 立即掃描海報資料夾並更新連結", "scanPosterFolders")
+      .addItem("4. 啟用每 5 分鐘自動偵測海報", "installPosterScanTrigger")
       .addToUi();
   } catch (err) {
     // Non-UI execution context
@@ -108,6 +110,16 @@ function setupWorkbook() {
     try {
       bookingSheet.getRange(2, 5, 500, 3).setNumberFormat("@");
     } catch (e) {}
+  } else {
+    // Upgrade existing 18-column sheet cleanly to include Column 19 (海報資料夾)
+    var col19Hdr = String(bookingSheet.getRange(1, 19).getValue() || "").trim();
+    if (!col19Hdr) {
+      var c19 = bookingSheet.getRange(1, 19);
+      c19.setValue("海報資料夾");
+      c19.setFontWeight("bold");
+      c19.setBackground("#1E3A5F");
+      c19.setFontColor("#FFFFFF");
+    }
   }
 
   // 3. 設定
@@ -121,20 +133,39 @@ function setupWorkbook() {
       ["活動室名稱（逗號分隔）", DEFAULT_ROOMS.join(", "), "可自由改名，系統會自動套用"],
       ["活動分類（逗號分隔）", DEFAULT_CATEGORIES.join(", "), "預約表單下拉分類選項"],
       ["團隊存取碼（留空免填）", "", "如填入例如 2026，同事提交／修改／取消預約時需輸入此碼"],
+      ["海報主資料夾（貼上 Drive 連結或 ID，留空停用）", "", "貼入共用資料夾連結後，新公開活動會自動建立子資料夾並每 5 分鐘自動偵測海報寫入總表"],
       ["使用提示", "系統會自動將「上活動看板=是」嘅預約同步至活動看板分頁，並保留原有手動／戶外活動。", "請只發佈第 1 個活動看板分頁為 CSV，切勿公開「活動室預約」"]
     ];
     settingsSheet.getRange(1, 1, defaultRows.length, 3).setValues(defaultRows);
     styleHeaderRow_(settingsSheet, 3, "#334155");
     settingsSheet.setFrozenRows(1);
-    settingsSheet.setColumnWidth(1, 180);
+    settingsSheet.setColumnWidth(1, 220);
     settingsSheet.setColumnWidth(2, 340);
-    settingsSheet.setColumnWidth(3, 380);
+    settingsSheet.setColumnWidth(3, 400);
     // Keep PIN cell formatted as plain text so leading zeros (e.g. 0202) are preserved
     try {
       settingsSheet.getRange(4, 2).setNumberFormat("@");
     } catch (e) {}
+  } else {
+    // Migrate existing 設定 tab if it does not yet have the 海報主資料夾 setting row
+    var existingSettingKeys = settingsSheet.getRange(1, 1, settingsSheet.getLastRow(), 1).getValues();
+    var hasPosterSetting = false;
+    for (var sk = 0; sk < existingSettingKeys.length; sk++) {
+      if (String(existingSettingKeys[sk][0] || "").indexOf("海報主資料夾") !== -1) {
+        hasPosterSetting = true;
+        break;
+      }
+    }
+    if (!hasPosterSetting) {
+      settingsSheet.appendRow([
+        "海報主資料夾（貼上 Drive 連結或 ID，留空停用）",
+        "",
+        "貼入共用資料夾連結後，新公開活動會自動建立子資料夾並每 5 分鐘自動偵測海報寫入總表"
+      ]);
+    }
   }
 
+  installPosterScanTrigger();
   syncDashboardSheet();
   return { ok: true };
 }
@@ -235,6 +266,17 @@ function sanitizeNumericCell_(val) {
   return sanitizeText_(s);
 }
 
+function extractDriveFolderId_(input) {
+  var s = String(input == null ? "" : input).trim();
+  if (!s) return "";
+  var m = s.match(/\/folders\/([a-zA-Z0-9_-]+)/);
+  if (m) return m[1];
+  var q = s.match(/[?&]id=([a-zA-Z0-9_-]+)/);
+  if (q) return q[1];
+  if (/^[a-zA-Z0-9_-]{10,}$/.test(s)) return s;
+  return "";
+}
+
 function readSettings_() {
   var ss = SpreadsheetApp.getActiveSpreadsheet();
   var sh = ss.getSheetByName(SHEET_SETTINGS);
@@ -242,7 +284,8 @@ function readSettings_() {
     return {
       rooms: DEFAULT_ROOMS.slice(),
       categories: DEFAULT_CATEGORIES.slice(),
-      pin: ""
+      pin: "",
+      posterRootFolderId: ""
     };
   }
   var range = sh.getRange(1, 1, sh.getLastRow(), 2);
@@ -250,6 +293,7 @@ function readSettings_() {
   var rooms = DEFAULT_ROOMS.slice();
   var categories = DEFAULT_CATEGORIES.slice();
   var pin = "";
+  var posterRootFolderId = "";
 
   for (var i = 1; i < vals.length; i++) {
     var key = String(vals[i][0] || "").trim();
@@ -262,9 +306,11 @@ function readSettings_() {
       if (parsedCats.length) categories = parsedCats;
     } else if (key.indexOf("存取碼") !== -1) {
       pin = v;
+    } else if (key.indexOf("海報主資料夾") !== -1 && v) {
+      posterRootFolderId = extractDriveFolderId_(v);
     }
   }
-  return { rooms: rooms, categories: categories, pin: pin };
+  return { rooms: rooms, categories: categories, pin: pin, posterRootFolderId: posterRootFolderId };
 }
 
 function readBookings_() {
@@ -309,7 +355,8 @@ function readBookings_() {
       publishToBoard: String(r[14] || "").trim() === "是",
       status: String(r[15] || "").trim() || "已確認",
       note: String(r[16] || "").trim(),
-      updatedAt: r[17] instanceof Date ? Utilities.formatDate(r[17], tz, "yyyy-MM-dd HH:mm:ss") : String(r[17] || "").trim()
+      updatedAt: r[17] instanceof Date ? Utilities.formatDate(r[17], tz, "yyyy-MM-dd HH:mm:ss") : String(r[17] || "").trim(),
+      posterFolderUrl: sanitizeSafeUrl_(r[18])
     });
   }
   return list;
@@ -548,6 +595,202 @@ function makeId_(prefix, tz) {
   return prefix + "-" + nowStr + "-" + rand;
 }
 
+function installPosterScanTrigger() {
+  try {
+    if (typeof ScriptApp === "undefined") return false;
+    var triggers = ScriptApp.getProjectTriggers();
+    for (var i = 0; i < triggers.length; i++) {
+      if (triggers[i].getHandlerFunction() === "scanPosterFolders") {
+        return true;
+      }
+    }
+    ScriptApp.newTrigger("scanPosterFolders").timeBased().everyMinutes(5).create();
+    return true;
+  } catch (err) {
+    return false;
+  }
+}
+
+function createEventPosterFolder_(rootFolderId, earliestDate, title, staff) {
+  if (!rootFolderId || typeof DriveApp === "undefined") {
+    return { ok: false, url: "", error: "" };
+  }
+  try {
+    var rootFolder = DriveApp.getFolderById(rootFolderId);
+    var cleanTitle = String(title || "").replace(/^'+/, "").replace(/[\\/:*?"<>|\r\n]+/g, " ").trim().slice(0, 48) || "活動";
+    var cleanStaff = String(staff || "").replace(/^'+/, "").replace(/[\\/:*?"<>|\r\n]+/g, " ").trim().slice(0, 20);
+    var folderName = (earliestDate || "") + "_" + cleanTitle + (cleanStaff ? ("（" + cleanStaff + "）") : "");
+    var sub = rootFolder.createFolder(folderName);
+    return { ok: true, url: sub.getUrl(), error: "" };
+  } catch (err) {
+    return { ok: false, url: "", error: String(err && err.message || err) };
+  }
+}
+
+function isPosterFile_(file) {
+  try {
+    if (typeof file.isTrashed === "function" && file.isTrashed()) return false;
+    var mime = String(file.getMimeType() || "").toLowerCase();
+    if (mime === "image/jpeg" || mime === "image/png" || mime === "image/webp" || mime === "image/gif" || mime === "application/pdf") {
+      return true;
+    }
+    var name = String(file.getName() || "").toLowerCase();
+    return /\.(jpe?g|png|webp|gif|pdf)$/.test(name);
+  } catch (err) {
+    return false;
+  }
+}
+
+function scanPosterFoldersInternal_(ss) {
+  if (typeof DriveApp === "undefined") {
+    return { scannedGroups: 0, updatedGroups: 0, warnings: [] };
+  }
+  var bookingSheet = ss.getSheetByName(SHEET_BOOKINGS);
+  if (!bookingSheet || bookingSheet.getLastRow() < 2) {
+    return { scannedGroups: 0, updatedGroups: 0, warnings: [] };
+  }
+  var tz = getTz_(ss);
+  var nowDt = new Date();
+  var nowStamp = Utilities.formatDate(nowDt, tz, "yyyy-MM-dd HH:mm:ss");
+  // Skip completed past events older than yesterday to stay well within Google Drive daily quota & 6-min timeout
+  var cutoffDt = new Date(nowDt.getTime() - 24 * 60 * 60 * 1000);
+  var cutoffIso = Utilities.formatDate(cutoffDt, tz, "yyyy-MM-dd");
+
+  // Group ALL active public sessions FIRST so sibling sessions lacking posterFolderUrl stay synchronized
+  var all = readBookings_().filter(function (b) {
+    return isActiveStatus_(b.status) && b.publishToBoard;
+  });
+
+  var groupOrder = [];
+  var groups = {};
+  for (var i = 0; i < all.length; i++) {
+    var b = all[i];
+    var key = b.groupId || b.id;
+    if (!groups[key]) {
+      groups[key] = [];
+      groupOrder.push(key);
+    }
+    groups[key].push(b);
+  }
+
+  var scannedGroups = 0;
+  var updatedGroups = 0;
+  var warnings = [];
+
+  for (var g = 0; g < groupOrder.length; g++) {
+    var items = groups[groupOrder[g]];
+
+    // Find folderUrl across ANY session in the group
+    var folderUrl = "";
+    var latestDate = "";
+    var currentPoster = "";
+    for (var m = 0; m < items.length; m++) {
+      if (!folderUrl && items[m].posterFolderUrl) folderUrl = items[m].posterFolderUrl;
+      if (items[m].date && items[m].date > latestDate) latestDate = items[m].date;
+      if (!currentPoster && items[m].posterUrl) currentPoster = items[m].posterUrl;
+    }
+
+    if (!folderUrl) continue;
+    // Skip past/completed event groups (latest session date < yesterday)
+    if (latestDate && latestDate < cutoffIso) continue;
+
+    var folderId = extractDriveFolderId_(folderUrl);
+    if (!folderId) continue;
+
+    // Skip if colleague manually pasted a non-Drive external poster URL (e.g., Canva)
+    var isExternalManualPoster = Boolean(currentPoster && currentPoster.indexOf("drive.google.com") === -1);
+    if (isExternalManualPoster) continue;
+
+    scannedGroups++;
+    try {
+      var folder = DriveApp.getFolderById(folderId);
+      var filesIter = folder.getFiles();
+      var newestFile = null;
+      var newestTime = -1;
+
+      while (filesIter.hasNext()) {
+        var f = filesIter.next();
+        if (!isPosterFile_(f)) continue;
+        var updatedMs = f.getLastUpdated() ? f.getLastUpdated().getTime() : 0;
+        if (updatedMs >= newestTime) {
+          newestTime = updatedMs;
+          newestFile = f;
+        }
+      }
+
+      if (!newestFile) {
+        // If previously linked Drive poster was deleted/trashed, clear the dead link so TV QR doesn't break
+        if (currentPoster && currentPoster.indexOf("drive.google.com") !== -1) {
+          for (var cIdx = 0; cIdx < items.length; cIdx++) {
+            bookingSheet.getRange(items[cIdx].rowNumber, 12).setValue("");
+            bookingSheet.getRange(items[cIdx].rowNumber, 18).setValue(nowStamp);
+          }
+          updatedGroups++;
+        }
+        continue;
+      }
+
+      var foundUrl = sanitizeSafeUrl_(newestFile.getUrl());
+      if (!foundUrl) continue;
+
+      // Check if every session in the group already has this exact poster URL & folder URL
+      var needsWrite = false;
+      for (var ck = 0; ck < items.length; ck++) {
+        if (items[ck].posterUrl !== foundUrl || items[ck].posterFolderUrl !== folderUrl) {
+          needsWrite = true;
+          break;
+        }
+      }
+      if (!needsWrite) continue;
+
+      // Ensure seniors scanning the TV QR code can view the poster without "Request Access"
+      try {
+        newestFile.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
+      } catch (shareErr) {
+        warnings.push("無法自動設定海報分享權限（" + items[0].title + "）：請確認資料夾已開啓「任何知道連結的人可檢視」");
+      }
+
+      for (var k = 0; k < items.length; k++) {
+        bookingSheet.getRange(items[k].rowNumber, 12).setValue(foundUrl);
+        bookingSheet.getRange(items[k].rowNumber, 18).setValue(nowStamp);
+        if (!items[k].posterFolderUrl) {
+          bookingSheet.getRange(items[k].rowNumber, 19).setValue(folderUrl);
+        }
+      }
+      updatedGroups++;
+    } catch (folderErr) {
+      warnings.push("掃描資料夾失敗（" + items[0].title + "）：" + String(folderErr && folderErr.message || folderErr));
+    }
+  }
+
+  if (updatedGroups > 0) {
+    syncDashboardSheet();
+  }
+
+  return { scannedGroups: scannedGroups, updatedGroups: updatedGroups, warnings: warnings };
+}
+
+function scanPosterFolders() {
+  var lock = LockService.getScriptLock();
+  var locked = false;
+  try {
+    if (typeof lock.tryLock === "function") {
+      if (!lock.tryLock(10000)) return { ok: false, message: "系統正忙，請稍後再試" };
+      locked = true;
+    } else {
+      lock.waitLock(10000);
+      locked = true;
+    }
+    var ss = SpreadsheetApp.getActiveSpreadsheet();
+    var res = scanPosterFoldersInternal_(ss);
+    return { ok: true, scannedGroups: res.scannedGroups, updatedGroups: res.updatedGroups };
+  } finally {
+    if (locked) {
+      try { lock.releaseLock(); } catch (e) {}
+    }
+  }
+}
+
 function stripInternalFields_(bookings) {
   return bookings.map(function (b) {
     return {
@@ -564,6 +807,7 @@ function stripInternalFields_(bookings) {
       registered: b.registered,
       hasRegisteredFormula: Boolean(b.hasRegisteredFormula),
       posterUrl: b.posterUrl,
+      posterFolderUrl: b.posterFolderUrl || "",
       regUrl: b.regUrl,
       summary: b.summary,
       publishToBoard: b.publishToBoard,
@@ -593,7 +837,8 @@ function doGet(e) {
       config: {
         rooms: settings.rooms,
         categories: settings.categories,
-        pinRequired: Boolean(settings.pin)
+        pinRequired: Boolean(settings.pin),
+        posterDriveEnabled: Boolean(settings.posterRootFolderId)
       },
       bookings: stripInternalFields_(bookings)
     });
@@ -622,6 +867,17 @@ function doPost(e) {
 
     if (settings.pin && String(req.pin || "").trim() !== settings.pin) {
       return jsonResponse_({ ok: false, code: "UNAUTHORIZED", message: "團隊存取碼不正確，請向管理員確認。" });
+    }
+
+    if (action === "scanposters") {
+      var scanStats = scanPosterFoldersInternal_(ss);
+      return jsonResponse_({
+        ok: true,
+        scannedGroups: scanStats.scannedGroups,
+        updatedGroups: scanStats.updatedGroups,
+        warnings: scanStats.warnings || [],
+        bookings: stripInternalFields_(readBookings_())
+      });
     }
 
     var bookingSheet = ss.getSheetByName(SHEET_BOOKINGS);
@@ -685,6 +941,21 @@ function doPost(e) {
       var posterVal = sanitizeSafeUrl_(p.posterUrl);
       var regUrlVal = sanitizeSafeUrl_(p.regUrl);
 
+      // Auto-create dedicated Google Drive poster subfolder for public events when configured
+      var posterFolderUrl = "";
+      var posterFolderCreated = false;
+      var posterFolderWarning = "";
+      if (publishFlag === "是" && settings.posterRootFolderId) {
+        var sortedDates = normalized.map(function (x) { return x.date; }).sort();
+        var folderRes = createEventPosterFolder_(settings.posterRootFolderId, sortedDates[0], title, staff);
+        if (folderRes.ok) {
+          posterFolderUrl = folderRes.url;
+          posterFolderCreated = true;
+        } else if (folderRes.error) {
+          posterFolderWarning = folderRes.error;
+        }
+      }
+
       for (var k = 0; k < normalized.length; k++) {
         var item = normalized[k];
         var bkId = makeId_("BK", tz) + "-" + (k + 1);
@@ -707,7 +978,8 @@ function doPost(e) {
           publishFlag,
           "已確認",
           item.note,
-          nowStamp
+          nowStamp,
+          posterFolderUrl
         ]);
       }
 
@@ -720,6 +992,9 @@ function doPost(e) {
         ok: true,
         groupId: groupId,
         createdIds: createdIds,
+        posterFolderUrl: posterFolderUrl,
+        posterFolderCreated: posterFolderCreated,
+        posterFolderWarning: posterFolderWarning,
         bookings: stripInternalFields_(readBookings_())
       });
     }
@@ -774,6 +1049,29 @@ function doPost(e) {
         ? sanitizeNumericCell_(up.registered)
         : (existingFormula || existingRegDisplay);
 
+      // Reuse any existing posterFolderUrl from found OR active siblings so editing Session 2 never creates duplicates
+      var uPosterFolder = found.posterFolderUrl || "";
+      var earliestGroupDate = uDate;
+      if (found.groupId) {
+        for (var sf = 0; sf < existing.length; sf++) {
+          var cand = existing[sf];
+          if (cand.groupId !== found.groupId || !isActiveStatus_(cand.status)) continue;
+          if (!uPosterFolder && cand.posterFolderUrl) uPosterFolder = cand.posterFolderUrl;
+          if (cand.id !== found.id && cand.date && cand.date < earliestGroupDate) earliestGroupDate = cand.date;
+        }
+      }
+      var uPosterFolderCreated = false;
+      var uPosterFolderWarning = "";
+      if (uPublish === "是" && !uPosterFolder && settings.posterRootFolderId) {
+        var fRes = createEventPosterFolder_(settings.posterRootFolderId, earliestGroupDate, uTitle, uStaff);
+        if (fRes.ok) {
+          uPosterFolder = fRes.url;
+          uPosterFolderCreated = true;
+        } else if (fRes.error) {
+          uPosterFolderWarning = fRes.error;
+        }
+      }
+
       var updatedRow = [
         found.id,
         found.groupId,
@@ -792,7 +1090,8 @@ function doPost(e) {
         uPublish,
         uStatus,
         up.note !== undefined ? sanitizeText_(up.note) : sanitizeText_(found.note),
-        nowStamp
+        nowStamp,
+        uPosterFolder
       ];
 
       bookingSheet.getRange(found.rowNumber, 1, 1, BOOKING_HEADERS.length).setValues([updatedRow]);
@@ -828,7 +1127,8 @@ function doPost(e) {
             uPublish,
             sib.status,
             sanitizeText_(sib.note),
-            nowStamp
+            nowStamp,
+            uPosterFolder || sib.posterFolderUrl || ""
           ];
           bookingSheet.getRange(sib.rowNumber, 1, 1, BOOKING_HEADERS.length).setValues([sibRow]);
           bookingSheet.getRange(sib.rowNumber, 5, 1, 3).setNumberFormat("@");
@@ -839,6 +1139,9 @@ function doPost(e) {
       return jsonResponse_({
         ok: true,
         bookingId: targetId,
+        posterFolderUrl: uPosterFolder,
+        posterFolderCreated: uPosterFolderCreated,
+        posterFolderWarning: uPosterFolderWarning,
         bookings: stripInternalFields_(readBookings_())
       });
     }
