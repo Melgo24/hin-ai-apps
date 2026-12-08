@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="robots" content="noindex, nofollow" />
   <title>青發街簡約公屋・活動室預約系統</title>
-  <link rel="stylesheet" href="./booking.css?v=2" />
+  <link rel="stylesheet" href="./booking.css?v=3" />
 </head>
 <body>
   <div class="app-shell">
@@ -24,22 +24,24 @@
 
       <div class="topbar-actions">
         <button id="btnNewBooking" class="btn btn-primary" type="button">＋ 申請借用活動室</button>
-        <button id="btnScanPosters" class="btn btn-ghost is-hidden" type="button" title="立即掃描 Google Drive 海報資料夾並同步連結至總表">🔍 掃描海報</button>
+        <button id="btnScanPosters" class="btn btn-ghost is-hidden" type="button" title="立即掃描海報資料夾、更新 Google Form 報名人數及檢查滿額截龍">🔄 同步海報／人數</button>
         <button id="btnRefresh" class="btn btn-ghost" type="button" title="重新載入預約">↻ 刷新</button>
         <button id="btnSettings" class="btn btn-ghost" type="button" title="連接 Google Sheet 與設定">⚙️ 總表設定</button>
         <a id="linkDashboard" class="btn btn-ghost" href="../" target="_blank" rel="noopener">📺 活動看板</a>
       </div>
     </header>
 
-    <!-- Poster Folder Created Success Banner -->
+    <!-- Poster Folder & Auto Form Created Success Banner -->
     <section id="posterSuccessBanner" class="poster-banner is-hidden" role="status">
       <div class="poster-banner-text">
-        <strong>📂 已為「<span id="posterBannerTitle"></span>」自動開好專屬海報資料夾！</strong>
-        <div>將海報（JPG / PNG / PDF）拖入去後，系統每 5 分鐘會自動偵測並將海報連結寫入總表及活動看板。</div>
+        <strong>🎉 已為「<span id="posterBannerTitle"></span>」自動準備好活動資源！</strong>
+        <div id="posterBannerSub">海報資料夾及報名表每 5 分鐘會自動偵測同步至總表及活動看板（滿額自動截龍）。</div>
       </div>
       <div class="poster-banner-actions">
-        <a id="btnOpenPosterFolder" class="btn btn-sm btn-primary" href="#" target="_blank" rel="noopener noreferrer">📂 打開海報資料夾</a>
-        <button id="btnScanNowFromBanner" class="btn btn-sm btn-ghost" type="button">🔍 放好海報・立即掃描</button>
+        <a id="btnOpenPosterFolder" class="btn btn-sm btn-primary is-hidden" href="#" target="_blank" rel="noopener noreferrer">📂 打開海報資料夾</a>
+        <a id="btnOpenFormAdmin" class="btn btn-sm btn-primary is-hidden" href="#" target="_blank" rel="noopener noreferrer">📋 查看報名表後台</a>
+        <button id="btnCopyRegUrlFromBanner" class="btn btn-sm btn-ghost is-hidden" type="button">🔗 複製報名連結</button>
+        <button id="btnScanNowFromBanner" class="btn btn-sm btn-ghost" type="button">🔄 立即同步</button>
         <button id="btnDismissPosterBanner" class="icon-close" type="button" aria-label="關閉">✕</button>
       </div>
     </section>
@@ -61,6 +63,7 @@
         <button id="tabWeek" class="tab-btn is-active" type="button" role="tab">📅 週曆時間表</button>
         <button id="tabMonth" class="tab-btn" type="button" role="tab">🗓️ 月曆總覽</button>
         <button id="tabList" class="tab-btn" type="button" role="tab">📋 預約清單</button>
+        <button id="tabStats" class="tab-btn" type="button" role="tab">📊 月度統計</button>
       </div>
 
       <div class="toolbar-right">
@@ -117,6 +120,23 @@
 
       <!-- List View -->
       <section id="listView" class="list-view is-hidden" aria-live="polite"></section>
+
+      <!-- Monthly Statistics Report View -->
+      <section id="statsView" class="stats-view is-hidden" aria-live="polite">
+        <div class="stats-bar no-print">
+          <div class="nav-group">
+            <button id="btnStatsPrev" class="btn btn-sm btn-ghost" type="button">◀ 上個月</button>
+            <button id="btnStatsThisMonth" class="btn btn-sm btn-ghost" type="button">今個月</button>
+            <button id="btnStatsNext" class="btn btn-sm btn-ghost" type="button">下個月 ▶</button>
+          </div>
+          <div id="statsMonthLabel" class="period-label">2026 年 12 月 場地及活動月結統計</div>
+          <div class="stats-actions">
+            <button id="btnExportStatsCsv" class="btn btn-sm btn-ghost" type="button">⬇️ 匯出 Excel (CSV)</button>
+            <button id="btnPrintStats" class="btn btn-sm btn-primary" type="button">🖨️ 列印 A4 月結報告</button>
+          </div>
+        </div>
+        <div id="statsReportBody" class="stats-report-body"></div>
+      </section>
     </main>
   </div>
 
@@ -169,8 +189,17 @@
           </label>
 
           <div id="boardFieldsWrap" class="board-fields-grid">
+            <div id="autoFormOptionWrap" class="field field-span-2 auto-form-box">
+              <label class="switch-row">
+                <input id="fAutoCreateForm" type="checkbox" />
+                <div>
+                  <strong>📝 自動建立街坊報名 Google Form（含 1–4 人同行＋滿額自動截龍）</strong>
+                  <div class="help-text">系統會自動生成標準報名表（姓名、電話、座數單位、1–4人參加人數、備註）放進活動資料夾，每 5 分鐘自動統計總人數入總表，滿額自動停止報名！</div>
+                </div>
+              </label>
+            </div>
             <label class="field">
-              <span>總名額（留空＝不設上限）</span>
+              <span>總名額（留空＝不設上限；填寫數字可自動滿額截龍）</span>
               <input id="fCapacity" class="input" type="number" min="0" placeholder="例如：24" />
             </label>
             <label class="field">
@@ -315,8 +344,8 @@
   <!-- Toast notification -->
   <div id="toast" class="toast is-hidden" role="status" aria-live="polite"></div>
 
-  <script src="./config.js?v=2"></script>
-  <script src="./booking-logic.js?v=2"></script>
-  <script src="./booking-app.js?v=2"></script>
+  <script src="./config.js?v=3"></script>
+  <script src="./booking-logic.js?v=3"></script>
+  <script src="./booking-app.js?v=3"></script>
 </body>
 </html>

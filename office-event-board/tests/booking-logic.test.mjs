@@ -301,3 +301,87 @@ test("mergeTimeOptions preserves non-30-min times like 15:40 in sorted order", (
   assert.deepEqual(bookingLogic.mergeTimeOptions(base, "bad"), base);
 });
 
+test("computeMonthlyStats calculates room hours, deduplicates multi-session headcount, ignores cancelled & other months, and exports BOM CSV", () => {
+  const rooms = ["東華服務站(3座地下)", "東華三院社區中心(3座地下)"];
+  const bookings = [
+    // 2-session public workshop in Dec (1.5h + 1.5h = 3h), registered=18 counted ONCE per group!
+    {
+      id: "B1", groupId: "G1", title: "長者手機班", room: rooms[0],
+      date: "2026-12-10", startTime: "10:00", endTime: "11:30",
+      staff: "阿文", category: "工作坊", capacity: "24", registered: "18",
+      publishToBoard: true, status: "已確認"
+    },
+    {
+      id: "B2", groupId: "G1", title: "長者手機班", room: rooms[0],
+      date: "2026-12-12", startTime: "14:30", endTime: "16:00",
+      staff: "阿文", category: "工作坊", capacity: "24", registered: "18",
+      publishToBoard: true, status: "已確認"
+    },
+    // Internal meeting in Dec (2h)
+    {
+      id: "B3", groupId: "G2", title: "職員例會", room: rooms[1],
+      date: "2026-12-15", startTime: "09:00", endTime: "11:00",
+      staff: "IC", category: "內部會議", capacity: "", registered: "",
+      publishToBoard: false, status: "已確認"
+    },
+    // Cancelled booking in Dec -> must be excluded
+    {
+      id: "B4", groupId: "G3", title: "已取消講座", room: rooms[1],
+      date: "2026-12-18", startTime: "14:00", endTime: "16:00",
+      staff: "阿美", category: "講座", capacity: "30", registered: "10",
+      publishToBoard: true, status: "已取消"
+    },
+    // Different month (Jan 2027) -> must be excluded from 2026-12
+    {
+      id: "B5", groupId: "G4", title: "新年茶聚", room: rooms[0],
+      date: "2027-01-05", startTime: "10:00", endTime: "12:00",
+      staff: "阿文", category: "社區活動", capacity: "40", registered: "25",
+      publishToBoard: true, status: "已確認"
+    }
+  ];
+
+  const stats = bookingLogic.computeMonthlyStats(bookings, 2026, 12, rooms);
+  assert.equal(stats.monthKey, "2026-12");
+  assert.equal(stats.totalSessions, 3);
+  assert.equal(stats.totalHours, 5);
+  assert.equal(stats.totalEvents, 2);
+  assert.equal(stats.publicEvents, 1);
+  assert.equal(stats.internalEvents, 1);
+  assert.equal(stats.totalRegistered, 18); // NOT 36!
+
+  assert.equal(stats.byRoom.length, 2);
+  assert.equal(stats.byRoom[0].sessions, 2);
+  assert.equal(stats.byRoom[0].hours, 3);
+  assert.equal(stats.byRoom[0].sharePct, 60);
+  assert.equal(stats.byRoom[1].sessions, 1);
+  assert.equal(stats.byRoom[1].hours, 2);
+  assert.equal(stats.byRoom[1].sharePct, 40);
+
+  assert.equal(stats.byStaff[0].staff, "阿文");
+  assert.equal(stats.byStaff[0].registered, 18);
+
+  const csv = bookingLogic.buildMonthlyStatsCsv(stats);
+  assert.ok(csv.startsWith("\uFEFF"));
+  assert.match(csv, /2026-12/);
+  assert.match(csv, /東華服務站\(3座地下\)/);
+  assert.match(csv, /長者手機班/);
+
+  // CSV export must neutralize formula injection (leading =, +, -, @)
+  const injectStats = bookingLogic.computeMonthlyStats(
+    [
+      {
+        id: "INJ1", groupId: "GI1", title: "=HYPERLINK(\"http://evil\")", room: rooms[0],
+        date: "2026-12-20", startTime: "10:00", endTime: "11:00",
+        staff: "+cmd", category: "工作坊", publishToBoard: true, status: "已確認", note: "- 請帶水樽"
+      }
+    ],
+    2026,
+    12,
+    rooms
+  );
+  const injCsv = bookingLogic.buildMonthlyStatsCsv(injectStats);
+  assert.match(injCsv, /'=HYPERLINK/);
+  assert.match(injCsv, /'\+cmd/);
+  assert.match(injCsv, /'- 請帶水樽/);
+});
+

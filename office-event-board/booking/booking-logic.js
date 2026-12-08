@@ -325,6 +325,207 @@
     return rows;
   }
 
+  function roundHours(val) {
+    return Math.round(val * 100) / 100;
+  }
+
+  function computeMonthlyStats(bookings, year, month1To12, rooms) {
+    const monthKey = `${String(year).padStart(4, "0")}-${String(month1To12).padStart(2, "0")}`;
+    const roomOrder = Array.isArray(rooms) && rooms.length ? rooms.slice() : [];
+    const allActive = (Array.isArray(bookings) ? bookings : []).filter((b) => b && isActiveBooking(b));
+    // Pre-aggregate group headcount/capacity across all sessions (handles cross-month groups where formula lives on month 1!)
+    const globalGroupQuota = new Map();
+    for (const b of allActive) {
+      const gk = String(b.groupId || b.id || `${b.title}_${b.date}_${b.startTime}`).trim();
+      const regN = Number(b.registered) > 0 ? Number(b.registered) : 0;
+      const capN = Number(b.capacity) > 0 ? Number(b.capacity) : 0;
+      if (!globalGroupQuota.has(gk)) {
+        globalGroupQuota.set(gk, { registered: regN, capacity: capN });
+      } else {
+        const q = globalGroupQuota.get(gk);
+        if (regN > q.registered) q.registered = regN;
+        if (capN > q.capacity) q.capacity = capN;
+      }
+    }
+
+    const activeInMonth = allActive
+      .filter((b) => {
+        const iso = normalizeIsoDate(b.date);
+        return iso.startsWith(`${monthKey}-`);
+      })
+      .sort((a, b) => {
+        const dCmp = normalizeIsoDate(a.date).localeCompare(normalizeIsoDate(b.date));
+        return dCmp !== 0 ? dCmp : String(a.startTime || "").localeCompare(String(b.startTime || ""));
+      });
+
+    const roomMap = new Map();
+    for (const r of roomOrder) {
+      roomMap.set(r, { room: r, sessions: 0, hours: 0, publicSessions: 0, internalSessions: 0, sharePct: 0 });
+    }
+
+    const catMap = new Map();
+    const staffMap = new Map();
+    const seenGroups = new Map(); // groupId -> { publishToBoard, staff, category, registered, capacity }
+
+    let totalHours = 0;
+    const eventsList = [];
+
+    for (const b of activeInMonth) {
+      const sMin = parseMinutes(b.startTime);
+      const eMin = parseMinutes(b.endTime);
+      const durHours = (sMin !== null && eMin !== null && eMin > sMin) ? (eMin - sMin) / 60 : 0;
+      totalHours += durHours;
+
+      const roomName = String(b.room || "未指定活動室").trim();
+      if (!roomMap.has(roomName)) {
+        roomMap.set(roomName, { room: roomName, sessions: 0, hours: 0, publicSessions: 0, internalSessions: 0, sharePct: 0 });
+      }
+      const rEntry = roomMap.get(roomName);
+      rEntry.sessions += 1;
+      rEntry.hours += durHours;
+      if (b.publishToBoard) rEntry.publicSessions += 1;
+      else rEntry.internalSessions += 1;
+
+      const catName = String(b.category || "未分類").trim();
+      if (!catMap.has(catName)) {
+        catMap.set(catName, { category: catName, sessions: 0, hours: 0, events: 0, _groups: new Set() });
+      }
+      const cEntry = catMap.get(catName);
+      cEntry.sessions += 1;
+      cEntry.hours += durHours;
+
+      const staffName = String(b.staff || "未填寫").trim();
+      if (!staffMap.has(staffName)) {
+        staffMap.set(staffName, { staff: staffName, sessions: 0, hours: 0, events: 0, registered: 0, _groups: new Set() });
+      }
+      const stEntry = staffMap.get(staffName);
+      stEntry.sessions += 1;
+      stEntry.hours += durHours;
+
+      const gKey = String(b.groupId || b.id || `${b.title}_${b.date}_${b.startTime}`).trim();
+      cEntry._groups.add(gKey);
+      stEntry._groups.add(gKey);
+
+      const gq = globalGroupQuota.get(gKey) || { registered: 0, capacity: 0 };
+      if (!seenGroups.has(gKey)) {
+        seenGroups.set(gKey, {
+          publishToBoard: Boolean(b.publishToBoard),
+          staff: staffName,
+          registered: b.publishToBoard ? gq.registered : 0,
+          capacity: b.publishToBoard ? gq.capacity : 0
+        });
+      }
+
+      eventsList.push({
+        id: b.id,
+        date: b.date,
+        startTime: b.startTime,
+        endTime: b.endTime,
+        hours: roundHours(durHours),
+        room: roomName,
+        title: b.title,
+        staff: staffName,
+        category: catName,
+        publishToBoard: Boolean(b.publishToBoard),
+        registered: b.registered || "",
+        capacity: b.capacity || "",
+        note: b.note || ""
+      });
+    }
+
+    let publicEvents = 0;
+    let internalEvents = 0;
+    let totalRegistered = 0;
+    let totalCapacity = 0;
+    for (const g of seenGroups.values()) {
+      if (g.publishToBoard) publicEvents += 1;
+      else internalEvents += 1;
+      totalRegistered += g.registered;
+      totalCapacity += g.capacity;
+      if (staffMap.has(g.staff)) {
+        staffMap.get(g.staff).registered += g.registered;
+      }
+    }
+
+    const byRoom = Array.from(roomMap.values()).map((r) => ({
+      ...r,
+      hours: roundHours(r.hours),
+      sharePct: totalHours > 0 ? Math.round((r.hours / totalHours) * 100) : 0
+    }));
+
+    const byCategory = Array.from(catMap.values())
+      .map((c) => ({ category: c.category, sessions: c.sessions, hours: roundHours(c.hours), events: c._groups.size }))
+      .sort((a, b) => b.hours - a.hours || b.sessions - a.sessions);
+
+    const byStaff = Array.from(staffMap.values())
+      .map((s) => ({ staff: s.staff, sessions: s.sessions, hours: roundHours(s.hours), events: s._groups.size, registered: s.registered }))
+      .sort((a, b) => b.hours - a.hours || b.sessions - a.sessions);
+
+    return {
+      monthKey,
+      totalSessions: activeInMonth.length,
+      totalHours: roundHours(totalHours),
+      totalEvents: seenGroups.size,
+      publicEvents,
+      internalEvents,
+      totalRegistered,
+      totalCapacity,
+      byRoom,
+      byCategory,
+      byStaff,
+      eventsList
+    };
+  }
+
+  function csvEscape(cell) {
+    const raw = cell == null ? "" : cell;
+    const s = typeof raw === "number" ? String(raw) : sanitizeSheetText(raw);
+    if (/[",\r\n]/.test(s)) return `"${s.replace(/"/g, '""')}"`;
+    return s;
+  }
+
+  function buildMonthlyStatsCsv(stats) {
+    const lines = [];
+    const pushRow = (arr) => lines.push(arr.map(csvEscape).join(","));
+
+    pushRow([`青發街簡約公屋・活動室月度使用統計報表 (${stats.monthKey})`]);
+    pushRow([]);
+    pushRow(["總覽項目", "數值"]);
+    pushRow(["統計月份", stats.monthKey]);
+    pushRow(["總借用場次", stats.totalSessions]);
+    pushRow(["總使用時數（小時）", stats.totalHours]);
+    pushRow(["獨立活動總數", stats.totalEvents]);
+    pushRow(["公開街坊活動數", stats.publicEvents]);
+    pushRow(["內部會議／非公開場次組數", stats.internalEvents]);
+    pushRow(["總報名人次（已去重）", stats.totalRegistered]);
+    pushRow([]);
+    pushRow(["活動室統計", "場次", "總時數（小時）", "公開場次", "內部場次", "時數佔比 (%)"]);
+    for (const r of stats.byRoom) {
+      pushRow([r.room, r.sessions, r.hours, r.publicSessions, r.internalSessions, `${r.sharePct}%`]);
+    }
+    pushRow([]);
+    pushRow(["活動分類", "活動數", "場次", "總時數（小時）"]);
+    for (const c of stats.byCategory) {
+      pushRow([c.category, c.events, c.sessions, c.hours]);
+    }
+    pushRow([]);
+    pushRow(["負責同事", "活動數", "場次", "總時數（小時）", "累計報名人次"]);
+    for (const s of stats.byStaff) {
+      pushRow([s.staff, s.events, s.sessions, s.hours, s.registered]);
+    }
+    pushRow([]);
+    pushRow(["日期", "開始時間", "結束時間", "時數", "活動室", "活動名稱", "分類", "負責同事", "公開上看板", "已報名", "總名額", "備註"]);
+    for (const ev of stats.eventsList) {
+      pushRow([
+        ev.date, ev.startTime, ev.endTime, ev.hours, ev.room, ev.title,
+        ev.category, ev.staff, ev.publishToBoard ? "是" : "否",
+        ev.registered, ev.capacity, ev.note
+      ]);
+    }
+
+    return "\uFEFF" + lines.join("\r\n");
+  }
+
   return {
     DASHBOARD_HEADERS,
     parseMinutes,
@@ -342,6 +543,8 @@
     sanitizeSheetText,
     isSafeHttpUrl,
     mergeTimeOptions,
-    groupBookingsForDashboard
+    groupBookingsForDashboard,
+    computeMonthlyStats,
+    buildMonthlyStatsCsv
   };
 });

@@ -65,6 +65,74 @@ function createMockSpreadsheetEnv(prepopulateTab1Rows = null) {
   // Seed mock root Drive folder
   makeDriveFolder("ROOT_POSTER_FOLDER_ID", "For AI tools Hin");
 
+  // Mock Google Forms (FormApp) & Drive file moves
+  const forms = new Map();
+  let formSeq = 0;
+  const movedFormFiles = [];
+  function makeMockForm(title) {
+    formSeq++;
+    const formId = `FORM_${formSeq}`;
+    const items = [];
+    const responses = [];
+    let accepting = true;
+    let closedMsg = "";
+    let description = "";
+    let confirmMsg = "";
+    const fObj = {
+      _id: formId,
+      _title: title,
+      _items: items,
+      _responses: responses,
+      _getDescription: () => description,
+      _getClosedMsg: () => closedMsg,
+      _addMockResponse(answerPairs) {
+        responses.push({
+          getItemResponses: () =>
+            answerPairs.map(([qTitle, ans]) => ({
+              getItem: () => ({ getTitle: () => qTitle }),
+              getResponse: () => ans
+            }))
+        });
+      },
+      getId: () => formId,
+      getPublishedUrl: () => `https://docs.google.com/forms/d/e/${formId}/viewform`,
+      getEditUrl: () => `https://docs.google.com/forms/d/${formId}/edit`,
+      setDescription(d) { description = d; return fObj; },
+      setConfirmationMessage(m) { confirmMsg = m; return fObj; },
+      setAcceptingResponses(flag) { accepting = Boolean(flag); return fObj; },
+      isAcceptingResponses: () => accepting,
+      setCustomClosedFormMessage(m) { closedMsg = m; return fObj; },
+      getResponses: () => responses.slice(),
+      addTextItem() {
+        const it = { type: "text", title: "", required: false };
+        items.push(it);
+        return {
+          setTitle(t) { it.title = t; return this; },
+          setRequired(r) { it.required = Boolean(r); return this; }
+        };
+      },
+      addParagraphTextItem() {
+        const it = { type: "paragraph", title: "", required: false };
+        items.push(it);
+        return {
+          setTitle(t) { it.title = t; return this; },
+          setRequired(r) { it.required = Boolean(r); return this; }
+        };
+      },
+      addMultipleChoiceItem() {
+        const it = { type: "mc", title: "", required: false, choices: [] };
+        items.push(it);
+        return {
+          setTitle(t) { it.title = t; return this; },
+          setChoiceValues(arr) { it.choices = arr.slice(); return this; },
+          setRequired(r) { it.required = Boolean(r); return this; }
+        };
+      }
+    };
+    forms.set(formId, fObj);
+    return fObj;
+  }
+
   const installedTriggers = [];
 
   function makeSheet(name) {
@@ -255,6 +323,23 @@ function createMockSpreadsheetEnv(prepopulateTab1Rows = null) {
       getFolderById(id) {
         if (!driveFolders.has(id)) throw new Error("Folder not found: " + id);
         return driveFolders.get(id);
+      },
+      getFileById(id) {
+        return {
+          getId: () => id,
+          moveTo(destFolder) {
+            movedFormFiles.push({ fileId: id, destFolderId: destFolder.getId() });
+          }
+        };
+      }
+    },
+    FormApp: {
+      create(title) {
+        return makeMockForm(title);
+      },
+      openById(id) {
+        if (!forms.has(id)) throw new Error("Form not found: " + id);
+        return forms.get(id);
       }
     },
     ScriptApp: {
@@ -300,6 +385,8 @@ function createMockSpreadsheetEnv(prepopulateTab1Rows = null) {
     sandbox,
     sheets,
     driveFolders,
+    forms,
+    movedFormFiles,
     installedTriggers,
     getLockStats: () => ({ lockAcquired, lockReleased })
   };
@@ -652,4 +739,169 @@ test("Apps Script Code.gs: auto-creates Drive poster folder for public bookings 
   const updatedBoard = sheets.get("工作表1")._data;
   const winterRow = updatedBoard.find((r) => r && r[0] === "冬至湯圓工作坊（改名）");
   assert.equal(winterRow[7], "");
+});
+
+test("Apps Script Code.gs: auto-creates Google Form with 1-4 headcount, sums responses, auto-closes at capacity, re-opens on capacity increase, and closes on cancel", () => {
+  const ROOM_1 = "東華服務站(3座地下)";
+  const existingTab1 = [
+    ["活動名稱", "日期", "時間", "地點", "分類", "總名額", "已報名", "海報連結", "報名連結", "簡介", "顯示"]
+  ];
+  const env = createMockSpreadsheetEnv(existingTab1);
+  const { sandbox, sheets, forms, movedFormFiles } = env;
+
+  sandbox.setupWorkbook();
+  sheets.get("設定").getRange(5, 2).setValue("https://drive.google.com/drive/folders/ROOT_POSTER_FOLDER_ID");
+
+  // 1. Create public event with autoCreateForm=true and capacity=5
+  const createResp = parseResp(
+    sandbox.doPost({
+      postData: {
+        contents: JSON.stringify({
+          action: "create",
+          payload: {
+            title: "親子手工班",
+            staff: "Hin",
+            category: "工作坊",
+            capacity: "5",
+            publishToBoard: true,
+            autoCreateForm: true,
+            summary: "歡迎一家大細參加",
+            sessions: [{ room: ROOM_1, date: "2026-12-20", startTime: "14:00", endTime: "16:00" }]
+          }
+        })
+      }
+    })
+  );
+  assert.equal(createResp.ok, true);
+  assert.equal(createResp.formCreated, true);
+  assert.equal(createResp.formId, "FORM_1");
+  assert.equal(createResp.regUrl, "https://docs.google.com/forms/d/e/FORM_1/viewform");
+  assert.equal(createResp.formEditUrl, "https://docs.google.com/forms/d/FORM_1/edit");
+  // Form file moved into event's Drive subfolder
+  assert.equal(movedFormFiles.length, 1);
+  assert.equal(movedFormFiles[0].fileId, "FORM_1");
+  assert.equal(movedFormFiles[0].destFolderId, "SUBFOLDER_1");
+
+  // Check form has the 1-4 headcount question
+  const createdForm = forms.get("FORM_1");
+  assert.ok(createdForm._items.some((it) => it.title.includes("參加人數") && it.choices.includes("4人")));
+
+  // Tab 1 (活動列表) immediately has the published registration URL in col I (index 8)
+  assert.equal(sheets.get("工作表1")._data[1][8], "https://docs.google.com/forms/d/e/FORM_1/viewform");
+
+  // 2. Family A signs up for 3 people -> headcount = 3 (< 5), form remains OPEN
+  createdForm._addMockResponse([
+    ["中文姓名／稱呼", "陳太"],
+    ["聯絡電話", "91234567"],
+    ["座數及單位（例如：3座 1205室）", "3座 1205室"],
+    ["參加人數（連同自己在內）", "3人"]
+  ]);
+  const sync1 = parseResp(
+    sandbox.doPost({ postData: { contents: JSON.stringify({ action: "scanPosters" }) } })
+  );
+  assert.equal(sync1.ok, true);
+  assert.equal(sync1.bookings[0].registered, "3");
+  assert.equal(createdForm.isAcceptingResponses(), true);
+
+  // 3. Family B signs up for 2 people -> headcount = 5 (>= 5), form AUTO-CLOSES!
+  createdForm._addMockResponse([
+    ["中文姓名／稱呼", "李生"],
+    ["聯絡電話", "98765432"],
+    ["座數及單位（例如：3座 1205室）", "2座 0803室"],
+    ["參加人數（連同自己在內）", "2人"]
+  ]);
+  const sync2 = parseResp(
+    sandbox.doPost({ postData: { contents: JSON.stringify({ action: "scanPosters" }) } })
+  );
+  assert.equal(sync2.ok, true);
+  assert.equal(sync2.bookings[0].registered, "5");
+  assert.equal(createdForm.isAcceptingResponses(), false);
+  assert.match(createdForm._getClosedMsg(), /名額已滿/);
+
+  // 4. Staff removes capacity limit ("") on auto-closed form -> form AUTO-REOPENS!
+  const clearCapResp = parseResp(
+    sandbox.doPost({
+      postData: {
+        contents: JSON.stringify({
+          action: "update",
+          bookingId: createResp.createdIds[0],
+          payload: {
+            title: "親子手工班",
+            room: ROOM_1,
+            date: "2026-12-20",
+            startTime: "14:00",
+            endTime: "16:00",
+            staff: "Hin",
+            capacity: "",
+            publishToBoard: true
+          }
+        })
+      }
+    })
+  );
+  assert.equal(clearCapResp.ok, true);
+  assert.equal(createdForm.isAcceptingResponses(), true);
+
+  // 4b. Toggling publishToBoard=false closes the form and 5-min scan does NOT reopen it!
+  const unpubResp = parseResp(
+    sandbox.doPost({
+      postData: {
+        contents: JSON.stringify({
+          action: "update",
+          bookingId: createResp.createdIds[0],
+          payload: {
+            title: "親子手工班",
+            room: ROOM_1,
+            date: "2026-12-20",
+            startTime: "14:00",
+            endTime: "16:00",
+            staff: "Hin",
+            capacity: "10",
+            publishToBoard: false
+          }
+        })
+      }
+    })
+  );
+  assert.equal(unpubResp.ok, true);
+  assert.equal(createdForm.isAcceptingResponses(), false);
+
+  const scanWhileUnpub = parseResp(
+    sandbox.doPost({ postData: { contents: JSON.stringify({ action: "scanPosters" }) } })
+  );
+  assert.equal(scanWhileUnpub.ok, true);
+  assert.equal(createdForm.isAcceptingResponses(), false);
+
+  // Re-publishing with capacity=10 reopens the form cleanly
+  const repubResp = parseResp(
+    sandbox.doPost({
+      postData: {
+        contents: JSON.stringify({
+          action: "update",
+          bookingId: createResp.createdIds[0],
+          payload: {
+            title: "親子手工班",
+            room: ROOM_1,
+            date: "2026-12-20",
+            startTime: "14:00",
+            endTime: "16:00",
+            staff: "Hin",
+            capacity: "10",
+            publishToBoard: true
+          }
+        })
+      }
+    })
+  );
+  assert.equal(repubResp.ok, true);
+  assert.equal(createdForm.isAcceptingResponses(), true);
+
+  // 5. Cancelling the event group AUTO-CLOSES the registration form!
+  const cancelResp = parseResp(
+    sandbox.doPost({
+      postData: { contents: JSON.stringify({ action: "cancel", groupId: createResp.groupId }) }
+    })
+  );
+  assert.equal(cancelResp.ok, true);
+  assert.equal(createdForm.isAcceptingResponses(), false);
 });
