@@ -606,18 +606,23 @@
   function renderListView() {
     const query = $("searchInput").value || "";
     const upcomingOnly = $("chkUpcomingOnly").checked;
+    const missingLinksOnly = $("chkMissingLinksOnly").checked;
     const includeCancelled = $("chkShowCancelled").checked;
 
-    const list = Logic.filterBookingsForView(state.bookings, {
+    let list = Logic.filterBookingsForView(state.bookings, {
       room: state.roomFilter,
       query,
       includeCancelled,
       fromDate: upcomingOnly ? todayIso() : ""
     });
 
+    if (missingLinksOnly) {
+      list = list.filter((b) => Logic.isActiveBooking(b) && b.publishToBoard && (!b.posterUrl || !b.regUrl));
+    }
+
     const container = $("listView");
     if (!list.length) {
-      container.innerHTML = `<div class="empty-state">暫時沒有符合條件的活動室預約紀錄。</div>`;
+      container.innerHTML = `<div class="empty-state">${missingLinksOnly ? "太好了！所有公開活動都已填齊海報及報名連結。" : "暫時沒有符合條件的活動室預約紀錄。"}</div>`;
       return;
     }
 
@@ -630,9 +635,18 @@
           ? `<span class="badge badge-board">📺 同步上看板</span>`
           : `<span class="badge badge-internal">僅佔用房期</span>`;
         const statusBadge = cancelled ? `<span class="badge badge-cancelled">已取消</span>` : "";
+        const missingPosterBadge = !cancelled && b.publishToBoard && !b.posterUrl
+          ? `<span class="badge badge-warn">⚠️ 待補海報</span>`
+          : "";
+        const missingRegBadge = !cancelled && b.publishToBoard && !b.regUrl
+          ? `<span class="badge badge-warn">⚠️ 待補報名連結</span>`
+          : "";
 
         const quotaPart = b.capacity ? ` · 名額 ${escapeHtml(b.registered || "0")}/${escapeHtml(b.capacity)}` : "";
         const notePart = b.note ? ` · ${escapeHtml(b.note)}` : "";
+        const editBtnHtml = !cancelled
+          ? `<button class="btn btn-sm btn-primary" type="button" data-edit-booking-id="${escapeHtml(b.id)}">✏️ 編輯</button>`
+          : "";
 
         return `
           <div class="list-card ${isB ? "is-room-b" : ""} ${cancelled ? "is-cancelled" : ""}" data-booking-id="${escapeHtml(b.id)}">
@@ -641,13 +655,18 @@
                 <span>${escapeHtml(b.title)}</span>
                 ${roomBadge}
                 ${boardBadge}
+                ${missingPosterBadge}
+                ${missingRegBadge}
                 ${statusBadge}
               </div>
               <div class="list-card-sub">
                 📅 ${escapeHtml(b.date)}（${getWeekdayLabel(b.date)}） ${escapeHtml(b.startTime)} – ${escapeHtml(b.endTime)} · 👤 ${escapeHtml(b.staff)} · ${escapeHtml(b.category || "社區活動")}${quotaPart}${notePart}
               </div>
             </div>
-            <button class="btn btn-sm btn-ghost" type="button" data-booking-id="${escapeHtml(b.id)}">查看 / 管理</button>
+            <div class="list-card-actions">
+              ${editBtnHtml}
+              <button class="btn btn-sm btn-ghost" type="button" data-booking-id="${escapeHtml(b.id)}">詳情</button>
+            </div>
           </div>
         `;
       })
@@ -657,6 +676,15 @@
   }
 
   function bindDynamicBookingClicks(root) {
+    root.querySelectorAll("[data-edit-booking-id]").forEach((el) => {
+      el.addEventListener("click", (e) => {
+        e.stopPropagation();
+        const id = el.getAttribute("data-edit-booking-id");
+        const b = id && state.bookings.find((x) => x.id === id);
+        if (b) openBookingModal({ booking: b });
+      });
+    });
+
     root.querySelectorAll("[data-booking-id]").forEach((el) => {
       el.addEventListener("click", (e) => {
         e.stopPropagation();
@@ -975,10 +1003,14 @@
     const editBooking = o.booking || null;
     const isEdit = Boolean(editBooking);
 
-    $("bookingModalTitle").textContent = isEdit ? "修改活動室預約" : "申請借用活動室";
-    $("btnSubmitBooking").textContent = isEdit ? "儲存修改" : "確認提交預約";
+    $("bookingModalTitle").textContent = isEdit ? "✏️ 編輯活動（更改詳情 / 補填海報及報名連結）" : "申請借用活動室";
+    $("btnSubmitBooking").textContent = isEdit ? "儲存修改並同步看板" : "確認提交預約";
     $("editBookingId").value = isEdit ? editBooking.id : "";
     $("btnAddSession").classList.toggle("is-hidden", isEdit);
+    const seriesCount = isEdit && editBooking.groupId
+      ? state.bookings.filter((x) => x.groupId === editBooking.groupId && Logic.isActiveBooking(x)).length
+      : 0;
+    $("editSeriesHint").classList.toggle("is-hidden", !(isEdit && seriesCount > 1));
     $("formErrorBox").classList.add("is-hidden");
 
     populateCategorySelect(isEdit ? editBooking.category : "社區活動");
@@ -1297,9 +1329,13 @@
     }
     if (b.posterUrl && Logic.isSafeHttpUrl(b.posterUrl)) {
       rows.push(["海報連結", `<a href="${escapeHtml(b.posterUrl)}" target="_blank" rel="noopener noreferrer">${escapeHtml(b.posterUrl)}</a>`]);
+    } else if (active && b.publishToBoard) {
+      rows.push(["海報連結", `<span class="badge badge-warn">未填</span> <span class="help-text">可按下方「✏️ 編輯活動」補貼連結，或直接放入海報資料夾</span>`]);
     }
     if (b.regUrl && Logic.isSafeHttpUrl(b.regUrl)) {
       rows.push(["報名連結", `<a href="${escapeHtml(b.regUrl)}" target="_blank" rel="noopener noreferrer">${escapeHtml(b.regUrl)}</a>`]);
+    } else if (active && b.publishToBoard) {
+      rows.push(["報名連結", `<span class="badge badge-warn">未填</span> <span class="help-text">可按下方「✏️ 編輯活動」隨時補貼 Google Form 報名連結</span>`]);
     }
     if (b.summary) rows.push(["活動簡介", escapeHtml(b.summary)]);
 
@@ -1694,6 +1730,7 @@
 
     $("searchInput").addEventListener("input", renderListView);
     $("chkUpcomingOnly").addEventListener("change", renderListView);
+    $("chkMissingLinksOnly").addEventListener("change", renderListView);
     $("chkShowCancelled").addEventListener("change", renderListView);
     $("btnPreviewBoard").addEventListener("click", openPreviewModal);
 
