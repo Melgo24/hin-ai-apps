@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="robots" content="noindex, nofollow" />
   <title>青發街簡約公屋・活動室預約系統</title>
-  <link rel="stylesheet" href="./booking.css?v=1" />
+  <link rel="stylesheet" href="./booking.css?v=2" />
 </head>
 <body>
   <div class="app-shell">
@@ -24,11 +24,25 @@
 
       <div class="topbar-actions">
         <button id="btnNewBooking" class="btn btn-primary" type="button">＋ 申請借用活動室</button>
+        <button id="btnScanPosters" class="btn btn-ghost is-hidden" type="button" title="立即掃描 Google Drive 海報資料夾並同步連結至總表">🔍 掃描海報</button>
         <button id="btnRefresh" class="btn btn-ghost" type="button" title="重新載入預約">↻ 刷新</button>
         <button id="btnSettings" class="btn btn-ghost" type="button" title="連接 Google Sheet 與設定">⚙️ 總表設定</button>
         <a id="linkDashboard" class="btn btn-ghost" href="../" target="_blank" rel="noopener">📺 活動看板</a>
       </div>
     </header>
+
+    <!-- Poster Folder Created Success Banner -->
+    <section id="posterSuccessBanner" class="poster-banner is-hidden" role="status">
+      <div class="poster-banner-text">
+        <strong>📂 已為「<span id="posterBannerTitle"></span>」自動開好專屬海報資料夾！</strong>
+        <div>將海報（JPG / PNG / PDF）拖入去後，系統每 5 分鐘會自動偵測並將海報連結寫入總表及活動看板。</div>
+      </div>
+      <div class="poster-banner-actions">
+        <a id="btnOpenPosterFolder" class="btn btn-sm btn-primary" href="#" target="_blank" rel="noopener noreferrer">📂 打開海報資料夾</a>
+        <button id="btnScanNowFromBanner" class="btn btn-sm btn-ghost" type="button">🔍 放好海報・立即掃描</button>
+        <button id="btnDismissPosterBanner" class="icon-close" type="button" aria-label="關閉">✕</button>
+      </div>
+    </section>
 
     <!-- Demo Banner (hidden once connected to live Apps Script) -->
     <section id="demoBanner" class="demo-banner">
@@ -287,6 +301,7 @@
             <li>頂部揀函數 <code>setupWorkbook</code> 按 <strong>執行</strong>（首次會彈出 Google 權限確認 → 進階 → 前往專案 → 允許），試算表會自動加上 <strong>「活動室預約」</strong> 及 <strong>「設定」</strong> 分頁，並自動對接第 1 個分頁做看板同步。</li>
             <li>右上角按 <strong>部署 → 新增部署 → 類型選「網頁應用程式」</strong>：執行身分選「<strong>我</strong>」、誰可以存取選「<strong>所有人</strong>」→ 部署 → 複製個 <code>/exec</code> 網址貼入上面第 1 步即完成！</li>
             <li><strong>完全免改活動看板：</strong>因為系統會直接將「上活動看板＝是」嘅預約自動同步入你現有第 1 個「活動列表」分頁，你部辦公室電視看板會自動顯示新活動！（切記發佈 CSV 時只發佈第 1 個分頁，唔好公開「活動室預約」）</li>
+            <li><strong>（可選）啟用自動開海報資料夾：</strong>喺試算表 <strong>「設定」分頁搵到「海報主資料夾」嗰一行嘅 B 欄</strong>貼上共用海報主資料夾連結，日後新公開活動會自動開子資料夾，同事拖入海報後每 5 分鐘自動偵測並將海報連結寫入總表！</li>
           </ol>
         </div>
       </div>
@@ -300,8 +315,8 @@
   <!-- Toast notification -->
   <div id="toast" class="toast is-hidden" role="status" aria-live="polite"></div>
 
-  <script src="./config.js?v=1"></script>
-  <script src="./booking-logic.js?v=1"></script>
-  <script src="./booking-app.js?v=1"></script>
+  <script src="./config.js?v=2"></script>
+  <script src="./booking-logic.js?v=2"></script>
+  <script src="./booking-app.js?v=2"></script>
 </body>
 </html>
