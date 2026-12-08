@@ -1,0 +1,17 @@
+# Hin AI Apps & Tools（零成本工具總庫）
+
+本儲存庫收錄所有透過 AI 協作建立、**HK$0／月**運作的社區辦公室及個人實用工具（不含任何私人試算表連結、密碼或個人資料）。
+
+## 收錄專案一覽
+
+| 專案資料夾 | 用途 | 技術架構 | GitHub Pages 路徑 |
+|---|---|---|---|
+| `office-event-board/` | 青發街簡約公屋活動資訊看板（長者友善電視顯示） | 純前端 HTML/CSS/JS + HKO / KMB / MTR 官方 API + Google Sheet CSV | `/office-event-board/` |
+| `office-event-board/booking/` | 活動室預約及看板一體化系統（東華服務站 / 東華三院社區中心） | 純前端 HTML/CSS/JS + Google Apps Script (`Code.gs`) | `/office-event-board/booking/` |
+| `chromecast-tv-dashboard/` | 香港私人電視資訊台（天氣 + RTHK 新聞） | 純前端 HTML/CSS/JS + HKO / RTHK RSS | `/chromecast-tv-dashboard/` |
+| `perspective-lab/` | 透視與消失點練習室（PWA 繪畫工具） | Vite + React + TypeScript + HTML5 Canvas | `/perspective-lab/web/` |
+| `tsing-fat-bus-widget/` | 青發街巴士時間 Windows 10/11 桌面小工具 | Windows PowerShell 5.1 + 原生 WPF（免安裝綠色版） | 本機執行（見 `使用說明.txt`） |
+
+## 測試指令
+- 活動看板及預約系統單元測試（20 項）：`node --test office-event-board/tests/*.mjs`
+- Windows 巴士小工具單元測試（43 項）：`powershell -NoProfile -ExecutionPolicy Bypass -File tsing-fat-bus-widget/tests/BusEtaLogic.Tests.ps1`

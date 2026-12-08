@@ -1,0 +1,307 @@
+<!DOCTYPE html>
+<html lang="zh-HK">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="robots" content="noindex, nofollow" />
+  <title>青發街簡約公屋・活動室預約系統</title>
+  <link rel="stylesheet" href="./booking.css?v=1" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Header -->
+    <header class="topbar">
+      <div class="brand-area">
+        <div class="brand-icon" aria-hidden="true">🏢</div>
+        <div>
+          <h1 id="appTitle">青發街簡約公屋・活動室預約系統</h1>
+          <div class="brand-sub">
+            <span id="modeBadge" class="mode-badge is-demo">示範模式（本機試用）</span>
+            <span id="syncStatusText" class="sync-status">所有資料同步至活動看板總表</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="topbar-actions">
+        <button id="btnNewBooking" class="btn btn-primary" type="button">＋ 申請借用活動室</button>
+        <button id="btnRefresh" class="btn btn-ghost" type="button" title="重新載入預約">↻ 刷新</button>
+        <button id="btnSettings" class="btn btn-ghost" type="button" title="連接 Google Sheet 與設定">⚙️ 總表設定</button>
+        <a id="linkDashboard" class="btn btn-ghost" href="../" target="_blank" rel="noopener">📺 活動看板</a>
+      </div>
+    </header>
+
+    <!-- Demo Banner (hidden once connected to live Apps Script) -->
+    <section id="demoBanner" class="demo-banner">
+      <div class="demo-banner-text">
+        <strong>目前為本機示範模式：</strong>你可以先隨意試用預約、撞期檢查及多節活動功能。準備好正式使用時，按右上角 <strong>⚙️ 總表設定</strong> 貼入 Google Sheet Apps Script 連結，即刻全體同事同步並直駁活動看板！
+      </div>
+      <div class="demo-banner-actions">
+        <button id="btnBannerSetup" class="btn btn-sm btn-primary" type="button">立即駁通 Google Sheet</button>
+        <button id="btnResetDemo" class="btn btn-sm btn-ghost" type="button">重置示範資料</button>
+      </div>
+    </section>
+
+    <!-- Toolbar: Room legend + View Switcher + Date Nav -->
+    <section class="toolbar">
+      <div class="view-tabs" role="tablist" aria-label="檢視模式">
+        <button id="tabWeek" class="tab-btn is-active" type="button" role="tab">📅 週曆時間表</button>
+        <button id="tabMonth" class="tab-btn" type="button" role="tab">🗓️ 月曆總覽</button>
+        <button id="tabList" class="tab-btn" type="button" role="tab">📋 預約清單</button>
+      </div>
+
+      <div class="toolbar-right">
+        <div id="roomLegend" class="room-legend" aria-label="活動室篩選"></div>
+      </div>
+    </section>
+
+    <!-- Date Navigation (Week / Month) -->
+    <section id="calendarNav" class="calendar-nav">
+      <div class="nav-group">
+        <button id="btnPrevPeriod" class="btn btn-sm btn-ghost" type="button">◀ 上一頁</button>
+        <button id="btnToday" class="btn btn-sm btn-ghost" type="button">今日</button>
+        <button id="btnNextPeriod" class="btn btn-sm btn-ghost" type="button">下一頁 ▶</button>
+      </div>
+      <div id="periodLabel" class="period-label">2026 年 12 月</div>
+      <div class="nav-hint">點擊空白處或「＋預約」即可快速借房 · 帶 📺 代表已同步上公眾活動看板</div>
+    </section>
+
+    <!-- List Filters (visible in List view) -->
+    <section id="listFilterBar" class="list-filter-bar is-hidden">
+      <input id="searchInput" class="input" type="search" placeholder="搜尋活動名稱、負責同事、備註..." />
+      <label class="checkbox-inline">
+        <input id="chkUpcomingOnly" type="checkbox" checked />
+        <span>只顯示今日起</span>
+      </label>
+      <label class="checkbox-inline">
+        <input id="chkShowCancelled" type="checkbox" />
+        <span>顯示已取消</span>
+      </label>
+      <button id="btnPreviewBoard" class="btn btn-sm btn-ghost" type="button">📺 預覽看板同步結果</button>
+    </section>
+
+    <!-- Main Content Views -->
+    <main class="main-content">
+      <!-- Week View -->
+      <section id="weekView" class="week-grid" aria-live="polite"></section>
+
+      <!-- Month View -->
+      <section id="monthView" class="month-layout is-hidden" aria-live="polite">
+        <div class="month-board">
+          <div class="month-weekdays">
+            <div>日</div><div>一</div><div>二</div><div>三</div><div>四</div><div>五</div><div>六</div>
+          </div>
+          <div id="monthGrid" class="month-grid"></div>
+        </div>
+        <aside class="day-detail-panel">
+          <div class="day-detail-head">
+            <h2 id="selectedDayTitle">當日借用情況</h2>
+            <button id="btnQuickBookDay" class="btn btn-sm btn-primary" type="button">＋ 預約呢日</button>
+          </div>
+          <div id="selectedDayList" class="day-detail-list"></div>
+        </aside>
+      </section>
+
+      <!-- List View -->
+      <section id="listView" class="list-view is-hidden" aria-live="polite"></section>
+    </main>
+  </div>
+
+  <!-- Booking Create / Edit Modal -->
+  <div id="bookingModal" class="modal-backdrop is-hidden" role="dialog" aria-modal="true" aria-labelledby="bookingModalTitle">
+    <div class="modal-card modal-lg">
+      <div class="modal-head">
+        <h2 id="bookingModalTitle">申請借用活動室</h2>
+        <button id="btnCloseBookingModal" class="icon-close" type="button" aria-label="關閉">✕</button>
+      </div>
+
+      <form id="bookingForm" class="modal-body">
+        <input id="editBookingId" type="hidden" />
+
+        <div class="form-grid">
+          <label class="field field-span-2">
+            <span>活動／借用名稱 <em class="req">*</em></span>
+            <input id="fTitle" class="input" type="text" required placeholder="例如：長者智能手機實用班、職員例會" />
+          </label>
+
+          <label class="field">
+            <span>負責同事 <em class="req">*</em></span>
+            <input id="fStaff" class="input" type="text" required placeholder="例如：Hin / 阿文" />
+          </label>
+
+          <label class="field">
+            <span>活動分類</span>
+            <select id="fCategory" class="input"></select>
+          </label>
+        </div>
+
+        <!-- Sessions Section -->
+        <div class="section-box">
+          <div class="section-box-head">
+            <h3>預約房間及時段</h3>
+            <button id="btnAddSession" class="btn btn-sm btn-ghost" type="button">＋ 加多一節（同活動多日預約）</button>
+          </div>
+          <div id="sessionsContainer" class="sessions-container"></div>
+          <div id="conflictBanner" class="conflict-banner is-hidden" role="alert"></div>
+        </div>
+
+        <!-- Dashboard Integration Toggle -->
+        <div class="section-box board-sync-box">
+          <label class="switch-row">
+            <input id="fPublishToBoard" type="checkbox" checked />
+            <div>
+              <strong>📺 同步刊登到「青發街活動資訊看板」</strong>
+              <div class="help-text">開啟後會自動同步到看板總表；如屬內部會議／佈置請取消剔選，只佔用房間日曆。</div>
+            </div>
+          </label>
+
+          <div id="boardFieldsWrap" class="board-fields-grid">
+            <label class="field">
+              <span>總名額（留空＝不設上限）</span>
+              <input id="fCapacity" class="input" type="number" min="0" placeholder="例如：24" />
+            </label>
+            <label class="field">
+              <span>已報名人數（可留空或於總表串 Google Form）</span>
+              <input id="fRegistered" class="input" type="number" min="0" placeholder="例如：0" />
+            </label>
+            <label class="field">
+              <span>活動海報連結（選填，看板會出 QR Code）</span>
+              <input id="fPosterUrl" class="input" type="url" placeholder="https://drive.google.com/..." />
+            </label>
+            <label class="field">
+              <span>Google Form 報名連結（選填，看板會出 QR Code）</span>
+              <input id="fRegUrl" class="input" type="url" placeholder="https://forms.gle/..." />
+            </label>
+            <label class="field field-span-2">
+              <span>活動簡介（選填）</span>
+              <textarea id="fSummary" class="input textarea" rows="2" placeholder="簡短介紹活動對象或注意事項..."></textarea>
+            </label>
+          </div>
+        </div>
+
+        <!-- Optional Team PIN -->
+        <div id="pinFieldWrap" class="section-box is-hidden">
+          <label class="field">
+            <span>團隊存取碼 (Team PIN) <em class="req">*</em></span>
+            <input id="fTeamPin" class="input" type="password" autocomplete="off" placeholder="請輸入辦公室存取碼" />
+          </label>
+        </div>
+
+        <div id="formErrorBox" class="form-error is-hidden"></div>
+
+        <div class="modal-foot">
+          <button id="btnCancelForm" class="btn btn-ghost" type="button">取消</button>
+          <button id="btnSubmitBooking" class="btn btn-primary" type="submit">確認提交預約</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Booking Detail Modal -->
+  <div id="detailModal" class="modal-backdrop is-hidden" role="dialog" aria-modal="true" aria-labelledby="detailTitle">
+    <div class="modal-card modal-md">
+      <div class="modal-head">
+        <h2 id="detailTitle">預約詳情</h2>
+        <button id="btnCloseDetail" class="icon-close" type="button" aria-label="關閉">✕</button>
+      </div>
+      <div id="detailBody" class="modal-body"></div>
+      <div class="modal-foot detail-foot">
+        <div class="detail-foot-left">
+          <button id="btnCancelSingle" class="btn btn-danger" type="button">取消此節</button>
+          <button id="btnCancelGroup" class="btn btn-danger-outline is-hidden" type="button">取消全系列場次</button>
+        </div>
+        <div class="detail-foot-right">
+          <button id="btnEditFromDetail" class="btn btn-primary" type="button">✏️ 修改此節</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Dashboard Sync Preview Modal -->
+  <div id="previewModal" class="modal-backdrop is-hidden" role="dialog" aria-modal="true" aria-labelledby="previewTitle">
+    <div class="modal-card modal-lg">
+      <div class="modal-head">
+        <h2 id="previewTitle">📺 活動看板同步預覽（自動合併多節活動）</h2>
+        <button id="btnClosePreview" class="icon-close" type="button" aria-label="關閉">✕</button>
+      </div>
+      <div class="modal-body">
+        <p class="help-text" style="margin-bottom:10px;">以下為系統自動由「活動室預約」整理成 11 欄「看板公開表」嘅內容（已自動剔除內部會議及已取消場次）：</p>
+        <div id="previewTableWrap" class="preview-table-wrap"></div>
+      </div>
+      <div class="modal-foot">
+        <button id="btnCopyBoardCsv" class="btn btn-ghost" type="button">📋 複製 CSV</button>
+        <button id="btnClosePreviewFoot" class="btn btn-primary" type="button">關閉</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Settings & Apps Script Setup Modal -->
+  <div id="settingsModal" class="modal-backdrop is-hidden" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+    <div class="modal-card modal-lg">
+      <div class="modal-head">
+        <h2 id="settingsTitle">⚙️ 連接 Google Sheet 總表與設定</h2>
+        <button id="btnCloseSettings" class="icon-close" type="button" aria-label="關閉">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="section-box">
+          <h3>1. 貼上 Google Apps Script Web App 網址</h3>
+          <p class="help-text">留空即切換回本機示範模式；貼上後所有同事即刻共用同一份 Google Sheet 預約總表。</p>
+          <div class="inline-field">
+            <input id="sApiUrl" class="input" type="url" placeholder="https://script.google.com/macros/s/....../exec" />
+            <button id="btnTestAndSaveApi" class="btn btn-primary" type="button">儲存並連線</button>
+          </div>
+          <div id="apiTestMsg" class="api-test-msg is-hidden"></div>
+
+          <div id="shareLinkBox" class="share-link-box is-hidden">
+            <label class="field">
+              <span>🔗 同事專用免設定連結（Send 入公司 Group，同事一撳即連總表）</span>
+              <div class="inline-field">
+                <input id="sShareUrl" class="input" type="text" readonly />
+                <button id="btnCopyShareUrl" class="btn btn-ghost" type="button">複製連結</button>
+              </div>
+            </label>
+          </div>
+        </div>
+
+        <div class="section-box">
+          <h3>2. 本機示範模式活動室名稱（連總表後由 Google Sheet「設定」分頁控制）</h3>
+          <div class="form-grid">
+            <label class="field">
+              <span>活動室 1 名稱</span>
+              <input id="sRoom1" class="input" type="text" placeholder="東華服務站(3座地下)" />
+            </label>
+            <label class="field">
+              <span>活動室 2 名稱</span>
+              <input id="sRoom2" class="input" type="text" placeholder="東華三院社區中心(3座地下)" />
+            </label>
+          </div>
+        </div>
+
+        <div class="section-box setup-guide-box">
+          <div class="section-box-head">
+            <h3>3. 首次駁通 Google Sheet（2 分鐘一次性設定，HK$0/月）</h3>
+            <button id="btnCopyAppsScript" class="btn btn-sm btn-primary" type="button">📋 一鍵複製 Code.gs 程式碼</button>
+          </div>
+          <ol class="setup-steps">
+            <li>直接開啟你現有嘅 <strong>「活動列表」Google 試算表</strong>（唔使開新表！原有嘅戶外／手動活動紀錄會 <strong>100% 完整保留</strong>）。</li>
+            <li>頂部選單按 <strong>擴充功能 → Apps Script</strong>，刪走原本內容，貼上上面複製嘅 <code>Code.gs</code> 並按儲存（Ctrl+S）。</li>
+            <li>頂部揀函數 <code>setupWorkbook</code> 按 <strong>執行</strong>（首次會彈出 Google 權限確認 → 進階 → 前往專案 → 允許），試算表會自動加上 <strong>「活動室預約」</strong> 及 <strong>「設定」</strong> 分頁，並自動對接第 1 個分頁做看板同步。</li>
+            <li>右上角按 <strong>部署 → 新增部署 → 類型選「網頁應用程式」</strong>：執行身分選「<strong>我</strong>」、誰可以存取選「<strong>所有人</strong>」→ 部署 → 複製個 <code>/exec</code> 網址貼入上面第 1 步即完成！</li>
+            <li><strong>完全免改活動看板：</strong>因為系統會直接將「上活動看板＝是」嘅預約自動同步入你現有第 1 個「活動列表」分頁，你部辦公室電視看板會自動顯示新活動！（切記發佈 CSV 時只發佈第 1 個分頁，唔好公開「活動室預約」）</li>
+          </ol>
+        </div>
+      </div>
+      <div class="modal-foot">
+        <button id="btnSaveLocalRooms" class="btn btn-ghost" type="button">儲存示範房名</button>
+        <button id="btnCloseSettingsFoot" class="btn btn-primary" type="button">完成</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast notification -->
+  <div id="toast" class="toast is-hidden" role="status" aria-live="polite"></div>
+
+  <script src="./config.js?v=1"></script>
+  <script src="./booking-logic.js?v=1"></script>
+  <script src="./booking-app.js?v=1"></script>
+</body>
+</html>

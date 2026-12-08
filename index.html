@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="zh-HK">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Hin AI 工具與應用總庫</title>
+  <style>
+    :root {
+      --bg: #f4f7fb;
+      --card: #ffffff;
+      --border: #dde5ef;
+      --text: #162231;
+      --sub: #52637a;
+      --primary: #0f766e;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: "Noto Sans TC", "Microsoft JhengHei", system-ui, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding: 28px 18px 48px;
+    }
+    .wrap { max-width: 980px; margin: 0 auto; }
+    h1 { margin: 0 0 6px; font-size: 1.65rem; }
+    .lead { margin: 0 0 24px; color: var(--sub); font-size: 0.95rem; }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      gap: 16px;
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      box-shadow: 0 4px 16px rgba(15, 23, 42, 0.05);
+    }
+    .card h2 { margin: 0; font-size: 1.12rem; }
+    .card p { margin: 0; font-size: 0.9rem; color: var(--sub); line-height: 1.55; flex: 1; }
+    .tag {
+      display: inline-block;
+      font-size: 0.75rem;
+      font-weight: 700;
+      padding: 2px 9px;
+      border-radius: 999px;
+      background: #e6f6f4;
+      color: var(--primary);
+      width: fit-content;
+    }
+    .links { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
+    a.btn {
+      display: inline-flex;
+      align-items: center;
+      text-decoration: none;
+      background: var(--primary);
+      color: #fff;
+      padding: 8px 14px;
+      border-radius: 10px;
+      font-size: 0.88rem;
+      font-weight: 700;
+    }
+    a.btn.secondary {
+      background: #fff;
+      color: var(--text);
+      border: 1px solid var(--border);
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>🧰 AI 開發工具與網頁應用總庫</h1>
+    <p class="lead">所有免費零成本（HK$0／月）社區、辦公室及個人實用工具一覽，支援 GitHub Pages 即開即用。</p>
+    <div class="grid">
+      <div class="card">
+        <span class="tag">社區辦公室 · 電視看板</span>
+        <h2>📺 青發街簡約公屋活動資訊看板</h2>
+        <p>長者友善大字體看板：顯示屯門 9 日天文台天氣、樓下 5 條巴士實時到站（253 / K51 / 52P / 261X）及 Google Sheet 活動海報雙 QR Code。</p>
+        <div class="links">
+          <a class="btn" href="./office-event-board/">開啟活動看板</a>
+          <a class="btn secondary" href="./office-event-board/booking/">🏢 活動室預約</a>
+        </div>
+      </div>
+
+      <div class="card">
+        <span class="tag">社區辦公室 · 借房整合</span>
+        <h2>🏢 活動室預約及看板同步系統</h2>
+        <p>支援「東華服務站(3座地下)」及「東華三院社區中心(3座地下)」週曆／月曆空檔查詢、防撞期自助申請，並無損同步至活動看板總表。</p>
+        <div class="links">
+          <a class="btn" href="./office-event-board/booking/">開啟預約系統</a>
+        </div>
+      </div>
+
+      <div class="card">
+        <span class="tag">個人家居 · 電視台</span>
+        <h2>🌤️ 香港私人電視資訊看板</h2>
+        <p>適用 Chromecast / 客廳電視全螢幕顯示香港即時分區天氣、預報及 RTHK 即時新聞跑馬燈。</p>
+        <div class="links">
+          <a class="btn" href="./chromecast-tv-dashboard/">開啟電視看板</a>
+        </div>
+      </div>
+
+      <div class="card">
+        <span class="tag">繪畫練習 · PWA</span>
+        <h2>📐 透視與消失點練習室 (Perspective Lab)</h2>
+        <p>支援手機及電腦嘅透視畫練習 App：匯入相片、標記消失點與水平線、疊加 3D 透視方塊並匯出參考圖。</p>
+        <div class="links">
+          <a class="btn" href="./perspective-lab/web/">開啟練習室</a>
+        </div>
+      </div>
+
+      <div class="card">
+        <span class="tag">Windows 10 / 11 · 桌面小工具</span>
+        <h2>🚌 青發街巴士時間桌面小工具</h2>
+        <p>免安裝 Windows 原生 WPF 浮動小工具：每 30 秒自動更新樓下 5 條線及愛琴灣開車時間，不佔工作列並支援置頂及開機自啟。</p>
+        <div class="links">
+          <a class="btn secondary" href="./tsing-fat-bus-widget/使用說明.txt">查看使用說明</a>
+        </div>
+      </div>
+    </div>
+  </div>
+</body>
+</html>
