@@ -1005,23 +1005,47 @@ html, body {
   image-rendering: pixelated;
 }
 
+.qr-svg-link {
+  text-decoration: none;
+  cursor: pointer;
+}
+
 .qr-label {
   font-size: clamp(12px, 0.92vw, 16px);
   font-weight: 800;
-  padding: 3px 12px;
+  padding: 4px 12px;
   border-radius: 999px;
   white-space: nowrap;
   line-height: 1.25;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-decoration: none;
+  transition: transform 0.14s ease, filter 0.14s ease, box-shadow 0.14s ease;
+}
+
+.qr-link-btn {
+  cursor: pointer;
+  border: 1.5px solid transparent;
 }
 
 .qr-poster .qr-label {
   background: var(--blue-soft);
   color: var(--blue-main);
+  border-color: var(--blue-border);
 }
 
 .qr-register .qr-label {
   background: var(--teal-soft);
   color: var(--teal-main);
+  border-color: var(--teal-border);
+}
+
+.qr-link-btn:hover,
+.qr-link-btn:focus-visible {
+  transform: translateY(-1px);
+  filter: brightness(0.95);
+  box-shadow: 0 3px 10px rgba(22, 34, 49, 0.14);
 }
 
 .events-empty {

@@ -11,6 +11,7 @@
     "tsingfat_room_booking_settings_v1"
   ];
   const SESSION_PIN_KEY = "tsingfat_room_booking_session_pin_v1";
+  const BOARD_STORAGE_KEY = "office_event_board_settings_v4";
   const STORAGE_DEMO_DATA = "tsingfat_room_booking_demo_v3";
   const WEEKDAYS_ZH = ["日", "一", "二", "三", "四", "五", "六"];
   const APPS_SCRIPT_URL_RE = /^https:\/\/script\.google\.com\/macros\/s\/[a-zA-Z0-9_-]+\/exec(\?.*)?$/i;
@@ -254,6 +255,7 @@
     pinRequired: false,
     isLocked: false,
     posterDriveEnabled: false,
+    boardCsvUrl: "",
     bookings: [],
     view: "week", // "week" | "month" | "list" | "stats"
     monthPanelMode: "month", // "month" | "day"
@@ -323,6 +325,58 @@
     }
   }
 
+  function extractCsvUrl(raw) {
+    let s = String(raw || "").trim();
+    if (!s) return "";
+    const m = s.match(/[?&]sheet=([^&#]+)/i);
+    if (m && !/docs\.google\.com\/spreadsheets/i.test(s.split("?")[0])) {
+      try {
+        s = decodeURIComponent(m[1]).trim();
+      } catch {
+        s = m[1].trim();
+      }
+    }
+    return Logic.isSafeHttpUrl(s) ? s : "";
+  }
+
+  function readBoardCsvFromSharedStorage() {
+    try {
+      const raw = localStorage.getItem(BOARD_STORAGE_KEY);
+      if (!raw) return "";
+      const parsed = JSON.parse(raw);
+      return extractCsvUrl(parsed && parsed.googleSheetUrl);
+    } catch {
+      return "";
+    }
+  }
+
+  function syncBoardCsvToSharedStorage(csvUrl) {
+    const clean = extractCsvUrl(csvUrl);
+    if (!clean) return;
+    try {
+      let cur = {};
+      const raw = localStorage.getItem(BOARD_STORAGE_KEY);
+      if (raw) cur = JSON.parse(raw) || {};
+      if (cur.googleSheetUrl !== clean) {
+        cur.googleSheetUrl = clean;
+        localStorage.setItem(BOARD_STORAGE_KEY, JSON.stringify(cur));
+      }
+    } catch {}
+  }
+
+  function refreshDashboardLinkHref() {
+    const baseHref = CFG.dashboardUrl || "../";
+    const resolved = (!state.isLocked && state.boardCsvUrl)
+      ? state.boardCsvUrl
+      : readBoardCsvFromSharedStorage();
+    if (resolved) {
+      const sep = baseHref.includes("?") ? "&" : "?";
+      $("linkDashboard").href = `${baseHref}${sep}sheet=${encodeURIComponent(resolved)}`;
+    } else {
+      $("linkDashboard").href = baseHref;
+    }
+  }
+
   function applyLoadedPayload(data) {
     state.isLocked = Boolean(data.locked);
     if (data.config) {
@@ -334,7 +388,15 @@
       }
       state.pinRequired = Boolean(data.config.pinRequired);
       state.posterDriveEnabled = Boolean(data.config.posterDriveEnabled);
+      if (typeof data.config.boardCsvUrl === "string" && data.config.boardCsvUrl.trim()) {
+        const cleanCsv = extractCsvUrl(data.config.boardCsvUrl);
+        if (cleanCsv) {
+          state.boardCsvUrl = cleanCsv;
+          syncBoardCsvToSharedStorage(cleanCsv);
+        }
+      }
     }
+    refreshDashboardLinkHref();
 
     $("btnScanPosters").classList.toggle("is-hidden", !(isLiveMode() && !state.isLocked && state.posterDriveEnabled));
     $("btnLockSession").classList.toggle("is-hidden", !(isLiveMode() && state.pinRequired && !state.isLocked));
@@ -956,8 +1018,8 @@
   }
 
   function renderAll() {
-    $("appTitle").textContent = CFG.appTitle || "青發街簡約公屋・活動室預約系統";
-    if (CFG.dashboardUrl) $("linkDashboard").href = CFG.dashboardUrl;
+    $("appTitle").textContent = CFG.appTitle || "青發街簡約公屋・活動管理及場地預約系統";
+    refreshDashboardLinkHref();
 
     const locked = Boolean(isLiveMode() && state.isLocked);
     $("pinGateBanner").classList.toggle("is-hidden", !locked);
@@ -1628,6 +1690,8 @@
       return;
     }
     $("sApiUrl").value = state.settings.apiUrl || "";
+    $("sBoardCsvUrl").value = state.boardCsvUrl || readBoardCsvFromSharedStorage() || "";
+    $("boardCsvMsg").classList.add("is-hidden");
     $("sRoom1").value = state.settings.rooms[0] || "東華服務站(3座地下)";
     $("sRoom2").value = state.settings.rooms[1] || "東華三院社區中心(3座地下)";
     $("apiTestMsg").classList.add("is-hidden");
@@ -1689,9 +1753,61 @@
     }
   }
 
+  async function handleSaveBoardCsvUrl() {
+    const raw = ($("sBoardCsvUrl").value || "").trim();
+    const msgEl = $("boardCsvMsg");
+    msgEl.classList.remove("is-hidden", "is-ok", "is-error");
+
+    const clean = raw ? extractCsvUrl(raw) : "";
+    if (raw && !clean) {
+      msgEl.classList.add("is-error");
+      msgEl.textContent = "請貼上正確嘅 https:// Google Sheet 公開 CSV 連結或看板網址。";
+      return;
+    }
+
+    state.boardCsvUrl = clean;
+    if (clean) {
+      syncBoardCsvToSharedStorage(clean);
+    } else {
+      try {
+        const stored = JSON.parse(localStorage.getItem(BOARD_STORAGE_KEY) || "{}");
+        stored.googleSheetUrl = "";
+        localStorage.setItem(BOARD_STORAGE_KEY, JSON.stringify(stored));
+      } catch {}
+    }
+    $("sBoardCsvUrl").value = clean;
+    refreshDashboardLinkHref();
+
+    if (isLiveMode()) {
+      msgEl.textContent = "正在同步看板連結至 Google Sheet「設定」分頁...";
+      try {
+        const resp = await postToAppsScript({
+          action: "saveBoardCsvUrl",
+          boardCsvUrl: clean,
+          pin: getSessionPin()
+        });
+        if (!resp.ok) {
+          msgEl.classList.add("is-error");
+          msgEl.textContent = `已儲存到本機瀏覽器，但未能寫入 Google Sheet：${resp.message || "請確認已更新最新版 Code.gs"}`;
+          return;
+        }
+        msgEl.classList.add("is-ok");
+        msgEl.textContent = clean
+          ? "✅ 已儲存並同步至 Google Sheet！所有同事以後按「📺 活動看板」都會自動連去正式看板！"
+          : "✅ 已清除活動看板連結。";
+      } catch (err) {
+        msgEl.classList.add("is-ok");
+        msgEl.textContent = "✅ 已儲存到此瀏覽器（如想同步比全體同事，請先更新最新版 Code.gs）。";
+      }
+    } else {
+      msgEl.classList.add("is-ok");
+      msgEl.textContent = clean ? "✅ 已儲存看板連結到此瀏覽器！" : "✅ 已清除看板連結。";
+    }
+  }
+
   async function handleCopyAppsScript() {
     try {
-      const res = await fetch("./apps-script/Code.gs?v=7", { cache: "no-store" });
+      const res = await fetch("./apps-script/Code.gs?v=10", { cache: "no-store" });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const text = await res.text();
       await navigator.clipboard.writeText(text);
@@ -1978,6 +2094,7 @@
     $("btnCloseSettings").addEventListener("click", closeSettingsModal);
     $("btnCloseSettingsFoot").addEventListener("click", closeSettingsModal);
     $("btnTestAndSaveApi").addEventListener("click", handleSaveApiUrl);
+    $("btnSaveBoardCsvUrl").addEventListener("click", handleSaveBoardCsvUrl);
     $("btnCopyAppsScript").addEventListener("click", handleCopyAppsScript);
     $("btnCopyShareUrl").addEventListener("click", async () => {
       try {

@@ -446,6 +446,27 @@ test("Apps Script Code.gs: non-destructive sync preserves outdoor rows & formula
   assert.equal(okList.bookings.length, 3);
   assert.deepEqual(okList.config.rooms, [ROOM_1, ROOM_2]);
 
+  // Save boardCsvUrl via authenticated POST (unwraps ?sheet=...), hidden from locked doGet, returned in authenticated list
+  const saveCsvResp = parseResp(
+    sandbox.doPost({
+      postData: {
+        contents: JSON.stringify({
+          action: "saveBoardCsvUrl",
+          pin: "SecPin2026!",
+          boardCsvUrl: "https://melgo24.github.io/hin-ai-apps/office-event-board/?sheet=https%3A%2F%2Fdocs.google.com%2Fspreadsheets%2Fd%2Fe%2F2PACX-MOCK%2Fpub%3Fgid%3D0%26output%3Dcsv"
+        })
+      }
+    })
+  );
+  assert.equal(saveCsvResp.ok, true);
+  assert.equal(saveCsvResp.boardCsvUrl, "https://docs.google.com/spreadsheets/d/e/2PACX-MOCK/pub?gid=0&output=csv");
+  const lockedGetAfterCsv = parseResp(sandbox.doGet({ parameter: {} }));
+  assert.equal(lockedGetAfterCsv.config.boardCsvUrl, undefined, "Locked doGet must not leak boardCsvUrl");
+  const okListAfterCsv = parseResp(
+    sandbox.doPost({ postData: { contents: JSON.stringify({ action: "list", pin: "SecPin2026!" }) } })
+  );
+  assert.equal(okListAfterCsv.config.boardCsvUrl, "https://docs.google.com/spreadsheets/d/e/2PACX-MOCK/pub?gid=0&output=csv");
+
   // Cancel with PIN removes synced row while preserving manual outdoor rows
   const okPin = parseResp(
     sandbox.doPost({

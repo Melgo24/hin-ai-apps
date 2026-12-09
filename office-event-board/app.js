@@ -586,19 +586,25 @@
               </div>`;
           }
 
-          const posterQrHtml = ev.posterUrl
+          const safePosterUrl = /^https?:\/\//i.test(String(ev.posterUrl || "").trim())
+            ? escapeHtml(String(ev.posterUrl).trim())
+            : "";
+          const posterQrHtml = safePosterUrl
             ? `
               <div class="qr-tile qr-poster">
-                <div class="qr-svg-wrap" aria-label="活動海報 QR Code">${buildQrSvg(ev.posterUrl)}</div>
-                <span class="qr-label">📄 活動海報</span>
+                <a class="qr-svg-wrap qr-svg-link" href="${safePosterUrl}" target="_blank" rel="noopener noreferrer" aria-label="開啟活動海報">${buildQrSvg(ev.posterUrl)}</a>
+                <a class="qr-label qr-link-btn" href="${safePosterUrl}" target="_blank" rel="noopener noreferrer">📄 開啟海報 ↗</a>
               </div>`
             : "";
 
-          const regQrHtml = ev.url
+          const safeRegUrl = /^https?:\/\//i.test(String(ev.url || "").trim())
+            ? escapeHtml(String(ev.url).trim())
+            : "";
+          const regQrHtml = safeRegUrl
             ? `
               <div class="qr-tile qr-register">
-                <div class="qr-svg-wrap" aria-label="立即報名 QR Code">${buildQrSvg(ev.url)}</div>
-                <span class="qr-label">📱 立即報名</span>
+                <a class="qr-svg-wrap qr-svg-link" href="${safeRegUrl}" target="_blank" rel="noopener noreferrer" aria-label="前往立即報名">${buildQrSvg(ev.url)}</a>
+                <a class="qr-label qr-link-btn" href="${safeRegUrl}" target="_blank" rel="noopener noreferrer">📝 立即報名 ↗</a>
               </div>`
             : "";
 

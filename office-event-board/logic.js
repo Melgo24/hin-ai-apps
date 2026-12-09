@@ -42,8 +42,17 @@
   };
 
   function normalizeGoogleSheetCsvUrl(input) {
-    const s = String(input || "").trim();
+    let s = String(input || "").trim();
     if (!s) return "";
+    // If someone pasted a full board URL containing ?sheet=..., unwrap the inner sheet URL first
+    const sheetParamMatch = s.match(/[?&]sheet=([^&#]+)/i);
+    if (sheetParamMatch && !/docs\.google\.com\/spreadsheets/i.test(s.split("?")[0])) {
+      try {
+        s = decodeURIComponent(sheetParamMatch[1]).trim();
+      } catch {
+        s = sheetParamMatch[1].trim();
+      }
+    }
     if (/output=csv/i.test(s) || /format=csv/i.test(s)) return s;
 
     // Separate hash fragment (#gid=...) before rewriting /pubhtml or /pub URLs

@@ -39,6 +39,12 @@ test("normalizeGoogleSheetCsvUrl handles IDs, edit URLs, and CSV URLs", () => {
     logic.normalizeGoogleSheetCsvUrl("https://docs.google.com/spreadsheets/d/e/2PACX-abc123/pub?output=html&gid=5"),
     "https://docs.google.com/spreadsheets/d/e/2PACX-abc123/pub?output=csv&gid=5"
   );
+  assert.equal(
+    logic.normalizeGoogleSheetCsvUrl(
+      "https://melgo24.github.io/hin-ai-apps/office-event-board/?sheet=https%3A%2F%2Fdocs.google.com%2Fspreadsheets%2Fd%2Fe%2F2PACX-abc%2Fpub%3Fgid%3D0%26single%3Dtrue%26output%3Dcsv"
+    ),
+    "https://docs.google.com/spreadsheets/d/e/2PACX-abc/pub?gid=0&single=true&output=csv"
+  );
 });
 
 test("mapRowsToEvents parses Poster URL, optional quota, legacy sheets, and hidden rows", () => {
