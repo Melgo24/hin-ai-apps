@@ -447,6 +447,29 @@ function Capture-ScreenThumbnail {
                         BorderBrush="#991B1B" BorderThickness="1" Cursor="Hand"/>
             </UniformGrid>
 
+            <!-- Inline Settings Panel (no popup modal, always visible & clickable!) -->
+            <Border x:Name="SettingsPanel" Visibility="Collapsed" CornerRadius="10" Background="#162235" BorderBrush="#38BDF8" BorderThickness="1" Padding="10" Margin="0,2,0,8">
+                <StackPanel>
+                    <TextBlock Text="⚙️ 設定活動看板網址（或 Google Sheet CSV 連結）" Foreground="#F8FAFC" FontWeight="Bold" FontSize="12" FontFamily="Microsoft JhengHei" Margin="0,0,0,4"/>
+                    <TextBlock Text="直接貼上「看板公開表 (output=csv)」連結或完整看板網址，程式會自動駁通！" Foreground="#94A3B8" FontSize="10.5" FontFamily="Microsoft JhengHei" TextWrapping="Wrap" Margin="0,0,0,6"/>
+                    <TextBox x:Name="TxtBoardUrl" Height="54" TextWrapping="Wrap" AcceptsReturn="False" VerticalScrollBarVisibility="Auto"
+                             Background="#0B1220" Foreground="#F8FAFC" CaretBrush="#38BDF8" BorderBrush="#475569" Padding="6" FontSize="11.5"/>
+                    <TextBlock x:Name="TxtUrlErr" Text="" Foreground="#FCA5A5" FontSize="11" FontFamily="Microsoft JhengHei" TextWrapping="Wrap" Margin="0,4,0,0"/>
+                    <UniformGrid Columns="2" Margin="0,8,0,4">
+                        <Button x:Name="BtnPasteUrl" Content="📋 貼上剪貼簿" Height="28" Margin="0,0,3,0"
+                                Background="#334155" Foreground="#F8FAFC" FontSize="11.5" FontFamily="Microsoft JhengHei" BorderThickness="0" Cursor="Hand"/>
+                        <Button x:Name="BtnResetUrl" Content="↺ 預設示範網址" Height="28" Margin="3,0,0,0"
+                                Background="#334155" Foreground="#E2E8F0" FontSize="11.5" FontFamily="Microsoft JhengHei" BorderThickness="0" Cursor="Hand"/>
+                    </UniformGrid>
+                    <UniformGrid Columns="2" Margin="0,2,0,0">
+                        <Button x:Name="BtnCancelSettings" Content="取消" Height="30" Margin="0,0,3,0"
+                                Background="#1E293B" Foreground="#CBD5E1" FontSize="11.5" FontFamily="Microsoft JhengHei" BorderBrush="#475569" BorderThickness="1" Cursor="Hand"/>
+                        <Button x:Name="BtnSaveSettings" Content="💾 儲存並更新電視" Height="30" Margin="3,0,0,0"
+                                Background="#0F766E" Foreground="#FFFFFF" FontWeight="Bold" FontSize="11.5" FontFamily="Microsoft JhengHei" BorderThickness="0" Cursor="Hand"/>
+                    </UniformGrid>
+                </StackPanel>
+            </Border>
+
             <!-- Toggles -->
             <Grid Margin="0,2,0,0">
                 <Grid.ColumnDefinitions>
@@ -481,6 +504,13 @@ $btnSnapMon2        = $window.FindName("BtnSnapMon2")
 $btnPlayPause       = $window.FindName("BtnPlayPause")
 $btnSettings        = $window.FindName("BtnSettings")
 $btnCloseAll        = $window.FindName("BtnCloseAll")
+$settingsPanel      = $window.FindName("SettingsPanel")
+$txtBoardUrl        = $window.FindName("TxtBoardUrl")
+$txtUrlErr          = $window.FindName("TxtUrlErr")
+$btnPasteUrl        = $window.FindName("BtnPasteUrl")
+$btnResetUrl        = $window.FindName("BtnResetUrl")
+$btnCancelSettings  = $window.FindName("BtnCancelSettings")
+$btnSaveSettings    = $window.FindName("BtnSaveSettings")
 $chkKeepAwake       = $window.FindName("ChkKeepAwake")
 $chkTopmost         = $window.FindName("ChkTopmost")
 
@@ -518,72 +548,29 @@ function Apply-PreviewVisibility {
 }
 Apply-PreviewVisibility
 
-function Show-UrlSettingsDialog {
-    [xml]$dlgXaml = @"
-<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="設定活動看板網址"
-        Width="520"
-        SizeToContent="Height"
-        WindowStartupLocation="CenterOwner"
-        ResizeMode="NoResize"
-        Background="#0F172A"
-        Foreground="#F8FAFC">
-    <StackPanel Margin="16">
-        <TextBlock Text="貼上「活動看板網址」或「看板公開表 CSV 連結」：" FontFamily="Microsoft JhengHei" FontWeight="Bold" FontSize="13" Margin="0,0,0,6"/>
-        <TextBlock Text="提示：直接貼入你喺 Google Sheet 發佈出嚟嘅「看板公開表 (output=csv)」連結，本程式會自動幫你駁通活動看板！"
-                   Foreground="#94A3B8" FontFamily="Microsoft JhengHei" FontSize="11.5" TextWrapping="Wrap" Margin="0,0,0,10"/>
-        <TextBox x:Name="TxtBoardUrl" Height="56" TextWrapping="Wrap" AcceptsReturn="False"
-                 Background="#1E293B" Foreground="#F8FAFC" BorderBrush="#475569" Padding="8" FontSize="12"/>
-        <TextBlock x:Name="TxtErr" Text="" Foreground="#FCA5A5" FontFamily="Microsoft JhengHei" FontSize="11.5" Margin="0,6,0,0"/>
-        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,12,0,0">
-            <Button x:Name="BtnDlgDefault" Content="重設預設示範網址" Padding="10,6" Margin="0,0,8,0"
-                    Background="#334155" Foreground="#E2E8F0" BorderThickness="0" Cursor="Hand" FontFamily="Microsoft JhengHei"/>
-            <Button x:Name="BtnDlgCancel" Content="取消" Padding="14,6" Margin="0,0,8,0"
-                    Background="#1E293B" Foreground="#CBD5E1" BorderBrush="#475569" BorderThickness="1" Cursor="Hand" FontFamily="Microsoft JhengHei"/>
-            <Button x:Name="BtnDlgSave" Content="儲存並立即更新電視" Padding="14,6"
-                    Background="#0F766E" Foreground="#FFFFFF" FontWeight="Bold" BorderThickness="0" Cursor="Hand" FontFamily="Microsoft JhengHei"/>
-        </StackPanel>
-    </StackPanel>
-</Window>
-"@
-    $dReader = New-Object System.Xml.XmlNodeReader $dlgXaml
-    $dlg = [Windows.Markup.XamlReader]::Load($dReader)
-    $dlg.Owner = $window
-    $txtUrl = $dlg.FindName("TxtBoardUrl")
-    $txtErr = $dlg.FindName("TxtErr")
-    $txtUrl.Text = $script:Config.boardUrl
-
-    $dlg.FindName("BtnDlgDefault").Add_Click({
-        $txtUrl.Text = $script:DefaultBoardUrl
-        $txtErr.Text = ""
-    })
-    $dlg.FindName("BtnDlgCancel").Add_Click({
-        $dlg.DialogResult = $false
-        $dlg.Close()
-    })
-    $dlg.FindName("BtnDlgSave").Add_Click({
-        $built = Build-BoardUrlFromInput -RawInput $txtUrl.Text -BaseBoardUrl $script:DefaultBoardUrl
-        if (-not $built) {
-            $txtErr.Text = "請輸入正確嘅 http:// 或 https:// 網址（不可含空格或引號）。"
-            return
-        }
-        $script:Config.boardUrl = $built
-        Save-TvPlayerConfig -ConfigPath $script:ConfigPath -Config $script:Config
-        $dlg.DialogResult = $true
-        $dlg.Close()
-    })
-
-    $res = $dlg.ShowDialog()
-    if ($res -eq $true -and $script:PlaybackDesired) {
-        $screens = Get-CurrentScreens
-        $prefIdx = if ($AllowSingleScreenTest) { 0 } else { $script:Config.preferredScreenIndex }
-        $resolved = Resolve-TvTargetScreen -Screens $screens -PreferredIndex $prefIdx
-        if ($resolved.Found) {
-            Start-IsolatedBrowserOnScreen -TargetScreen $resolved.Screen | Out-Null
-            Run-WatchdogCycle -ForcePreview
-        }
+function Toggle-InlineSettingsPanel {
+    param([switch]$ForceClose)
+    $isOpen = ($settingsPanel.Visibility -eq [System.Windows.Visibility]::Visible)
+    if ($ForceClose -or $isOpen) {
+        $settingsPanel.Visibility = [System.Windows.Visibility]::Collapsed
+        $txtUrlErr.Text = ""
+        return
     }
+    $txtBoardUrl.Text = $script:Config.boardUrl
+    $txtUrlErr.Text = ""
+    $settingsPanel.Visibility = [System.Windows.Visibility]::Visible
+    # Ensure window stays safely inside working area after expanding
+    try {
+        $window.UpdateLayout()
+        $area = [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea
+        $h = if ($window.ActualHeight -gt 0) { $window.ActualHeight } else { 520 }
+        $pos = Clamp-WindowToBounds -Left $window.Left -Top $window.Top -Width 336 -Height $h `
+            -WorkX $area.X -WorkY $area.Y -WorkWidth $area.Width -WorkHeight $area.Height
+        $window.Left = $pos.Left
+        $window.Top = $pos.Top
+        $txtBoardUrl.Focus() | Out-Null
+        $txtBoardUrl.SelectAll()
+    } catch {}
 }
 
 function Run-WatchdogCycle {
@@ -683,7 +670,50 @@ $btnPlayPause.Add_Click({
 })
 
 $btnSettings.Add_Click({
-    Show-UrlSettingsDialog
+    Toggle-InlineSettingsPanel
+})
+
+$btnPasteUrl.Add_Click({
+    try {
+        $clip = [System.Windows.Clipboard]::GetText()
+        if ($clip) {
+            $txtBoardUrl.Text = $clip.Trim()
+            $txtUrlErr.Text = ""
+        } else {
+            $txtUrlErr.Text = "剪貼簿目前沒有文字連結。"
+        }
+    } catch {
+        $txtUrlErr.Text = "讀取剪貼簿失敗，請用 Ctrl+V 貼上。"
+    }
+})
+
+$btnResetUrl.Add_Click({
+    $txtBoardUrl.Text = $script:DefaultBoardUrl
+    $txtUrlErr.Text = ""
+})
+
+$btnCancelSettings.Add_Click({
+    Toggle-InlineSettingsPanel -ForceClose
+})
+
+$btnSaveSettings.Add_Click({
+    $built = Build-BoardUrlFromInput -RawInput $txtBoardUrl.Text -BaseBoardUrl $script:DefaultBoardUrl
+    if (-not $built) {
+        $txtUrlErr.Text = "請輸入正確嘅 http:// 或 https:// 網址（不可含空格或引號）。"
+        return
+    }
+    $script:Config.boardUrl = $built
+    Save-TvPlayerConfig -ConfigPath $script:ConfigPath -Config $script:Config
+    Toggle-InlineSettingsPanel -ForceClose
+    if ($script:PlaybackDesired) {
+        $screens = Get-CurrentScreens
+        $prefIdx = if ($AllowSingleScreenTest) { 0 } else { $script:Config.preferredScreenIndex }
+        $resolved = Resolve-TvTargetScreen -Screens $screens -PreferredIndex $prefIdx
+        if ($resolved.Found) {
+            Start-IsolatedBrowserOnScreen -TargetScreen $resolved.Screen | Out-Null
+        }
+    }
+    Run-WatchdogCycle -ForcePreview
 })
 
 $chkKeepAwake.Add_Checked({
