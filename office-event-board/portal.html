@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="zh-HK">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="robots" content="noindex, nofollow" />
+  <meta name="referrer" content="no-referrer" />
+  <title>青發街簡約公屋・活動系統入口</title>
+  <style>
+    :root {
+      --bg: #f4f7fb;
+      --card: #ffffff;
+      --border: #dde5ef;
+      --text: #162231;
+      --sub: #52637a;
+      --primary: #0f766e;
+      --primary-hover: #0d5e58;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: "Noto Sans TC", "Microsoft JhengHei", system-ui, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 28px 18px;
+    }
+    .wrap {
+      width: 100%;
+      max-width: 780px;
+    }
+    .header {
+      text-align: center;
+      margin-bottom: 24px;
+    }
+    .header h1 {
+      margin: 0 0 8px;
+      font-size: 1.6rem;
+    }
+    .header p {
+      margin: 0;
+      color: var(--sub);
+      font-size: 0.95rem;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+      gap: 18px;
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 22px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      box-shadow: 0 6px 20px rgba(15, 23, 42, 0.06);
+    }
+    .tag {
+      display: inline-block;
+      font-size: 0.76rem;
+      font-weight: 700;
+      padding: 3px 10px;
+      border-radius: 999px;
+      background: #e6f6f4;
+      color: var(--primary);
+      width: fit-content;
+    }
+    .card h2 {
+      margin: 0;
+      font-size: 1.18rem;
+    }
+    .card p {
+      margin: 0;
+      font-size: 0.92rem;
+      color: var(--sub);
+      line-height: 1.6;
+      flex: 1;
+    }
+    a.btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      text-decoration: none;
+      background: var(--primary);
+      color: #fff;
+      padding: 10px 16px;
+      border-radius: 10px;
+      font-size: 0.94rem;
+      font-weight: 700;
+      transition: background 0.15s ease;
+    }
+    a.btn:hover {
+      background: var(--primary-hover);
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="header">
+      <h1>🏢 青發街簡約公屋・活動系統入口</h1>
+      <p>辦公室專用導覽：快速切換「活動資訊看板」及「活動管理及場地預約系統」。</p>
+    </div>
+
+    <div class="grid">
+      <div class="card">
+        <span class="tag">公眾／電視顯示版（唯讀）</span>
+        <h2>📺 青發街活動資訊看板</h2>
+        <p>大字體電視看板：實時顯示屯門天文台天氣、樓下 5 條巴士線到站時間、活動海報及報名雙 QR Code（每分鐘自動同步更新）。</p>
+        <a class="btn" href="./" rel="noopener noreferrer">開啟活動資訊看板</a>
+      </div>
+
+      <div class="card">
+        <span class="tag">職員後台（需團隊存取碼）</span>
+        <h2>🗓️ 活動管理及場地預約系統</h2>
+        <p>同事專用後台：查閱週曆／月曆全部活動、防撞期預約活動室、新增戶外活動、隨時編輯補海報及報名連結，並支援月度統計報表。</p>
+        <a class="btn" href="./booking/" rel="noopener noreferrer">開啟活動管理系統</a>
+      </div>
+    </div>
+  </div>
+</body>
+</html>
