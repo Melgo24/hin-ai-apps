@@ -80,10 +80,13 @@ Assert-True (($argsList | Where-Object { $_ -like "--app=https://melgo24.github.
 Assert-True ($argsList -contains "--window-position=1920,0") "Includes exact window position"
 Assert-True ($argsList -contains "--window-size=1920,1080") "Includes exact window size"
 
-# 5. Controller position clamping (keep control panel safely on Primary monitor)
+# 5. Controller position clamping (keep control panel safely on Primary monitor including 150% DPI scaling)
 $clamped = Clamp-WindowToBounds -Left 5000 -Top -200 -Width 340 -Height 300 -WorkX 0 -WorkY 0 -WorkWidth 1920 -WorkHeight 1040
 Assert-Equal $clamped.Left 1580 "Clamps right overflow back inside primary monitor"
 Assert-Equal $clamped.Top 0 "Clamps top overflow back inside primary monitor"
+$clampedDpi150 = Clamp-WindowToBounds -Left 1568 -Top 667 -Width 336 -Height 420 -WorkX 0 -WorkY 0 -WorkWidth 1280 -WorkHeight 688
+Assert-Equal $clampedDpi150.Left 944 "Clamps 150% DPI physical-pixel X back onto Primary monitor DIP area"
+Assert-Equal $clampedDpi150.Top 268 "Clamps 150% DPI physical-pixel Y back onto Primary monitor DIP area"
 
 # 6. Status summary formatting
 $stOk = Format-TvStatusSummary -ScreenFound $true -IsSecondary $true -BrowserRunning $true -KeepAwakeActive $true

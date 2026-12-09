@@ -25,9 +25,19 @@ Add-Type -AssemblyName System.Drawing
 
 . (Join-Path $PSScriptRoot "TvPlayerLogic.ps1")
 
+# Cleanly replace any prior stuck TvPlayer.ps1 instance so double-clicking always brings up a fresh visible panel
+try {
+    $oldInstances = Get-CimInstance Win32_Process -Filter "Name = 'powershell.exe'" -ErrorAction SilentlyContinue |
+        Where-Object { $_.ProcessId -ne $PID -and $_.CommandLine -and ($_.CommandLine -match 'TvPlayer\.ps1') }
+    foreach ($oldP in $oldInstances) {
+        try { Stop-Process -Id ([int]$oldP.ProcessId) -Force -ErrorAction SilentlyContinue } catch {}
+    }
+    if ($oldInstances) { Start-Sleep -Milliseconds 300 }
+} catch {}
+
 # Single-instance guard
 $createdNew = $false
-$script:AppMutex = New-Object System.Threading.Mutex($true, "Local\TsingFatTvDashboardPlayer_v1", [ref]$createdNew)
+$script:AppMutex = New-Object System.Threading.Mutex($true, "Local\TsingFatTvDashboardPlayer_v2", [ref]$createdNew)
 if (-not $createdNew) {
     [System.Windows.MessageBox]::Show(
         "「青發街電視看板專用播放器」已經喺背景運作中！請檢查主螢幕角落或工作列。",
@@ -521,16 +531,26 @@ if (Test-Path $icoPath) {
     } catch {}
 }
 
-# Position controller cleanly at bottom-right of Primary monitor (or saved position clamped)
-$primaryArea = [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea
+# Position controller safely on Primary monitor using WPF DIP WorkArea (100% DPI-aware!)
+function Get-PrimaryWpfWorkArea {
+    $wa = [System.Windows.SystemParameters]::WorkArea
+    return [pscustomobject]@{
+        X      = [double]$wa.Left
+        Y      = [double]$wa.Top
+        Width  = [double]$wa.Width
+        Height = [double]$wa.Height
+    }
+}
+
+$wpfArea = Get-PrimaryWpfWorkArea
 if ($script:Config.panelLeft -ge 0 -and $script:Config.panelTop -ge 0) {
-    $pos = Clamp-WindowToBounds -Left $script:Config.panelLeft -Top $script:Config.panelTop -Width 336 -Height 320 `
-        -WorkX $primaryArea.X -WorkY $primaryArea.Y -WorkWidth $primaryArea.Width -WorkHeight $primaryArea.Height
+    $pos = Clamp-WindowToBounds -Left $script:Config.panelLeft -Top $script:Config.panelTop -Width 336 -Height 380 `
+        -WorkX $wpfArea.X -WorkY $wpfArea.Y -WorkWidth $wpfArea.Width -WorkHeight $wpfArea.Height
     $window.Left = $pos.Left
     $window.Top = $pos.Top
 } else {
-    $window.Left = $primaryArea.Right - 352
-    $window.Top = $primaryArea.Bottom - 365
+    $window.Left = [Math]::Max($wpfArea.X + 24, $wpfArea.X + $wpfArea.Width - 360)
+    $window.Top = $wpfArea.Y + 36
 }
 
 $chkKeepAwake.IsChecked = [bool]$script:Config.keepAwake
@@ -559,15 +579,16 @@ function Toggle-InlineSettingsPanel {
     $txtBoardUrl.Text = $script:Config.boardUrl
     $txtUrlErr.Text = ""
     $settingsPanel.Visibility = [System.Windows.Visibility]::Visible
-    # Ensure window stays safely inside working area after expanding
+    # Ensure window stays safely inside WPF DIP working area after expanding
     try {
         $window.UpdateLayout()
-        $area = [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea
-        $h = if ($window.ActualHeight -gt 0) { $window.ActualHeight } else { 520 }
+        $area = Get-PrimaryWpfWorkArea
+        $h = if ($window.ActualHeight -gt 0) { $window.ActualHeight } else { 540 }
         $pos = Clamp-WindowToBounds -Left $window.Left -Top $window.Top -Width 336 -Height $h `
             -WorkX $area.X -WorkY $area.Y -WorkWidth $area.Width -WorkHeight $area.Height
         $window.Left = $pos.Left
         $window.Top = $pos.Top
+        $window.Activate() | Out-Null
         $txtBoardUrl.Focus() | Out-Null
         $txtBoardUrl.SelectAll()
     } catch {}
@@ -752,8 +773,28 @@ $script:Timer.Add_Tick({
 })
 
 $window.Add_Loaded({
-    Run-WatchdogCycle -ForceSnap -ForcePreview
-    $script:Timer.Start()
+    try {
+        # Re-clamp on load to guarantee visibility on Monitor 1 regardless of DPI scaling
+        $area = Get-PrimaryWpfWorkArea
+        $pos = Clamp-WindowToBounds -Left $window.Left -Top $window.Top -Width 336 -Height 420 `
+            -WorkX $area.X -WorkY $area.Y -WorkWidth $area.Width -WorkHeight $area.Height
+        $window.Left = $pos.Left
+        $window.Top = $pos.Top
+
+        # Auto-expand Settings panel on first run (when still on default demo URL)
+        if ($script:Config.boardUrl -eq $script:DefaultBoardUrl) {
+            Toggle-InlineSettingsPanel
+        }
+
+        Run-WatchdogCycle -ForceSnap -ForcePreview
+        $window.Activate() | Out-Null
+        $script:Timer.Start()
+    } catch {
+        try {
+            $errLog = Join-Path $script:AppDataDir "last_error.log"
+            [System.IO.File]::WriteAllText($errLog, ($_ | Out-String), [System.Text.Encoding]::UTF8)
+        } catch {}
+    }
 })
 
 $window.Add_Closing({
