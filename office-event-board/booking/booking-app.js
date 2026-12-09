@@ -623,35 +623,68 @@
 
   function renderSelectedDayPanel(dayItems, monthItems, year, month) {
     const isMonthMode = state.monthPanelMode !== "day";
+    const monthGroups = Logic.groupBookingsByActivity(monthItems);
     $("btnMonthPanelAll").classList.toggle("is-active", isMonthMode);
     $("btnMonthPanelDay").classList.toggle("is-active", !isMonthMode);
-    $("btnMonthPanelAll").textContent = `🗓️ 本月全部 (${monthItems.length})`;
+    $("btnMonthPanelAll").textContent = `🗓️ 本月活動 (${monthGroups.length})`;
 
-    const itemsToShow = isMonthMode ? monthItems : dayItems;
     if (isMonthMode) {
-      $("selectedDayTitle").textContent = `${year} 年 ${month} 月全部活動（共 ${monthItems.length} 節）`;
+      $("selectedDayTitle").textContent = `${year} 年 ${month} 月全部活動（共 ${monthGroups.length} 項活動）`;
     } else {
       const iso = state.selectedDate;
       $("selectedDayTitle").textContent = `${iso}（${getWeekdayLabel(iso)}）`;
     }
 
     const listEl = $("selectedDayList");
-    if (!itemsToShow.length) {
-      listEl.innerHTML = isMonthMode
-        ? `<div class="empty-state">${year} 年 ${month} 月暫時未有活動紀錄，按右上角「＋ 新增活動」即可加入並同步上看板。</div>`
-        : `<div class="empty-state">呢日暫時未有活動，按右上角「＋ 新增活動」即可借用或新增。</div>`;
+    if (isMonthMode) {
+      if (!monthGroups.length) {
+        listEl.innerHTML = `<div class="empty-state">${year} 年 ${month} 月暫時未有活動紀錄，按右上角「＋ 新增活動」即可加入並同步上看板。</div>`;
+        return;
+      }
+      listEl.innerHTML = monthGroups
+        .map((g) => {
+          const b = g.lead;
+          const roomCls = getRoomClass(b.room);
+          const roomBadges = g.rooms
+            .map((rm) => `<span class="badge ${getRoomBadgeClass(rm)}">${escapeHtml(rm)}</span>`)
+            .join(" ");
+          const multiBadge = g.sessions.length > 1
+            ? `<span class="badge badge-sessions">共 ${g.sessions.length} 節</span>`
+            : "";
+          const sessionsPreview = g.sessions
+            .map((s) => `<div>📅 ${escapeHtml(formatShortDate(s.date))} (${getWeekdayLabel(s.date)}) ${escapeHtml(s.startTime)}–${escapeHtml(s.endTime)}${s.note ? ` · ${escapeHtml(s.note)}` : ""}</div>`)
+            .join("");
+          return `
+            <button class="booking-chip ${roomCls}" type="button" data-booking-id="${escapeHtml(b.id)}">
+              <div class="chip-time">
+                <span>${multiBadge} ${b.publishToBoard ? "<span title=\"已同步上公眾看板\">📺 公開活動</span>" : "內部使用"}</span>
+                <span>👤 ${escapeHtml(b.staff)}</span>
+              </div>
+              <div class="chip-title">${escapeHtml(b.title)}</div>
+              <div class="chip-meta" style="margin-bottom:3px;">${roomBadges}</div>
+              <div class="activity-sessions-list">${sessionsPreview}</div>
+            </button>
+          `;
+        })
+        .join("");
+
+      bindDynamicBookingClicks(listEl);
       return;
     }
 
-    listEl.innerHTML = itemsToShow
+    if (!dayItems.length) {
+      listEl.innerHTML = `<div class="empty-state">呢日暫時未有活動，按右上角「＋ 新增活動」即可借用或新增。</div>`;
+      return;
+    }
+
+    listEl.innerHTML = dayItems
       .map((b) => {
         const roomCls = getRoomClass(b.room);
         const badgeCls = getRoomBadgeClass(b.room);
-        const datePrefix = isMonthMode ? `<strong>${escapeHtml(formatShortDate(b.date))} (${getWeekdayLabel(b.date)})</strong> ` : "";
         return `
           <button class="booking-chip ${roomCls}" type="button" data-booking-id="${escapeHtml(b.id)}">
             <div class="chip-time">
-              <span>${datePrefix}${escapeHtml(b.startTime)}–${escapeHtml(b.endTime)}</span>
+              <span>${escapeHtml(b.startTime)}–${escapeHtml(b.endTime)}</span>
               ${b.publishToBoard ? "<span title=\"已同步上公眾看板\">📺</span>" : ""}
             </div>
             <div class="chip-title">${escapeHtml(b.title)}</div>
@@ -673,7 +706,7 @@
     const missingLinksOnly = $("chkMissingLinksOnly").checked;
     const includeCancelled = $("chkShowCancelled").checked;
 
-    let list = Logic.filterBookingsForView(state.bookings, {
+    const filteredSessions = Logic.filterBookingsForView(state.bookings, {
       room: state.roomFilter,
       configuredRooms: state.rooms,
       query,
@@ -681,34 +714,45 @@
       fromDate: upcomingOnly ? todayIso() : ""
     });
 
+    let groups = Logic.groupBookingsByActivity(filteredSessions);
+
     if (missingLinksOnly) {
-      list = list.filter((b) => Logic.isActiveBooking(b) && b.publishToBoard && (!b.posterUrl || !b.regUrl));
+      groups = groups.filter((g) => g.active && g.lead.publishToBoard && (!g.posterUrl || !g.regUrl));
     }
 
     const container = $("listView");
-    if (!list.length) {
-      container.innerHTML = `<div class="empty-state">${missingLinksOnly ? "太好了！所有公開活動都已填齊海報及報名連結。" : "暫時沒有符合條件的活動室預約紀錄。"}</div>`;
+    if (!groups.length) {
+      container.innerHTML = `<div class="empty-state">${missingLinksOnly ? "太好了！所有公開活動都已填齊海報及報名連結。" : "暫時沒有符合條件的活動紀錄。"}</div>`;
       return;
     }
 
-    container.innerHTML = list
-      .map((b) => {
+    container.innerHTML = groups
+      .map((g) => {
+        const b = g.lead;
         const roomCls = getRoomClass(b.room);
-        const cancelled = !Logic.isActiveBooking(b);
-        const roomBadge = `<span class="badge ${getRoomBadgeClass(b.room)}">${escapeHtml(b.room)}</span>`;
+        const cancelled = !g.active;
+        const roomBadges = g.rooms
+          .map((rm) => `<span class="badge ${getRoomBadgeClass(rm)}">${escapeHtml(rm)}</span>`)
+          .join("");
+        const multiBadge = g.sessions.length > 1
+          ? `<span class="badge badge-sessions">共 ${g.sessions.length} 節</span>`
+          : "";
         const boardBadge = b.publishToBoard
           ? `<span class="badge badge-board">📺 同步上看板</span>`
           : `<span class="badge badge-internal">僅佔用房期</span>`;
         const statusBadge = cancelled ? `<span class="badge badge-cancelled">已取消</span>` : "";
-        const missingPosterBadge = !cancelled && b.publishToBoard && !b.posterUrl
+        const missingPosterBadge = !cancelled && b.publishToBoard && !g.posterUrl
           ? `<span class="badge badge-warn">⚠️ 待補海報</span>`
           : "";
-        const missingRegBadge = !cancelled && b.publishToBoard && !b.regUrl
+        const missingRegBadge = !cancelled && b.publishToBoard && !g.regUrl
           ? `<span class="badge badge-warn">⚠️ 待補報名連結</span>`
           : "";
 
-        const quotaPart = b.capacity ? ` · 名額 ${escapeHtml(b.registered || "0")}/${escapeHtml(b.capacity)}` : "";
-        const notePart = b.note ? ` · ${escapeHtml(b.note)}` : "";
+        const quotaPart = g.capacity ? ` · 名額 ${escapeHtml(g.registered || "0")}/${escapeHtml(g.capacity)}` : "";
+        const sessionsHtml = g.sessions
+          .map((s) => `<div>📅 ${escapeHtml(s.date)}（${getWeekdayLabel(s.date)}） ${escapeHtml(s.startTime)} – ${escapeHtml(s.endTime)}${s.note ? ` · ${escapeHtml(s.note)}` : ""}</div>`)
+          .join("");
+
         const editBtnHtml = !cancelled
           ? `<button class="btn btn-sm btn-primary" type="button" data-edit-booking-id="${escapeHtml(b.id)}">✏️ 編輯</button>`
           : "";
@@ -718,15 +762,17 @@
             <div class="list-card-main">
               <div class="list-card-title">
                 <span>${escapeHtml(b.title)}</span>
-                ${roomBadge}
+                ${roomBadges}
+                ${multiBadge}
                 ${boardBadge}
                 ${missingPosterBadge}
                 ${missingRegBadge}
                 ${statusBadge}
               </div>
               <div class="list-card-sub">
-                📅 ${escapeHtml(b.date)}（${getWeekdayLabel(b.date)}） ${escapeHtml(b.startTime)} – ${escapeHtml(b.endTime)} · 👤 ${escapeHtml(b.staff)} · ${escapeHtml(b.category || "社區活動")}${quotaPart}${notePart}
+                👤 ${escapeHtml(b.staff)} · ${escapeHtml(b.category || "社區活動")}${quotaPart}
               </div>
+              <div class="activity-sessions-list">${sessionsHtml}</div>
             </div>
             <div class="list-card-actions">
               ${editBtnHtml}

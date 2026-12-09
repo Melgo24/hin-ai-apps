@@ -432,4 +432,21 @@ test("custom outdoor venues skip room conflicts, pass validation with allowCusto
   assert.equal(onlyOther[0].id, "B1");
 });
 
+test("groupBookingsByActivity collapses multi-session posters into 1 activity card sorted by earliest date", () => {
+  const bookings = [
+    { id: "B1", groupId: "G-XMAS", title: "聖誕裝飾工作坊", room: "東華三院社區中心(3座地下)", date: "2026-12-08", startTime: "15:00", endTime: "17:00", staff: "Hin", publishToBoard: true, status: "已確認", note: "第二場" },
+    { id: "B2", groupId: "G-XMAS", title: "聖誕裝飾工作坊", room: "東華三院社區中心(3座地下)", date: "2026-12-04", startTime: "10:00", endTime: "12:00", staff: "Hin", publishToBoard: true, status: "已確認", note: "第一場" },
+    { id: "B3", groupId: "G-MOVIE", title: "週末電影樂", room: "東華三院社區中心(3座地下)", date: "2026-12-05", startTime: "14:30", endTime: "16:00", staff: "阿文", publishToBoard: true, status: "已確認", capacity: "30", registered: "12" }
+  ];
+
+  const grouped = bookingLogic.groupBookingsByActivity(bookings);
+  assert.equal(grouped.length, 2, "Should collapse 3 sessions across 2 posters into 2 activity cards");
+  assert.equal(grouped[0].lead.title, "聖誕裝飾工作坊");
+  assert.equal(grouped[0].sessions.length, 2);
+  assert.equal(grouped[0].sessions[0].date, "2026-12-04", "Sessions inside card sorted chronologically");
+  assert.equal(grouped[1].lead.title, "週末電影樂");
+  assert.equal(grouped[1].sessions.length, 1);
+});
+
+
 

@@ -830,6 +830,21 @@ body {
   color: var(--text-sub);
 }
 
+.activity-sessions-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-top: 4px;
+  font-size: 0.82rem;
+  color: var(--text-sub);
+  line-height: 1.45;
+}
+
+.badge-sessions {
+  background: #ede9fe;
+  color: #5b21b6;
+}
+
 .empty-state {
   background: var(--surface);
   border: 1px dashed var(--border);
