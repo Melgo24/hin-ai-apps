@@ -58,8 +58,11 @@
     return status !== "已取消" && status.toLowerCase() !== "cancelled";
   }
 
-  function findConflicts(candidateSessions, existingBookings, excludeBookingIds) {
+  function findConflicts(candidateSessions, existingBookings, excludeBookingIds, conflictCheckedRooms) {
     const excludeSet = new Set((excludeBookingIds || []).map((id) => String(id || "").trim()).filter(Boolean));
+    const checkedSet = Array.isArray(conflictCheckedRooms) && conflictCheckedRooms.length
+      ? new Set(conflictCheckedRooms.map((r) => String(r || "").trim()).filter(Boolean))
+      : null;
     const active = (Array.isArray(existingBookings) ? existingBookings : []).filter(
       (b) => b && isActiveBooking(b) && !excludeSet.has(String(b.id || "").trim())
     );
@@ -71,6 +74,7 @@
       const cRoom = String((c && c.room) || "").trim();
       const cDate = normalizeIsoDate(c && c.date);
       if (!cRoom || !cDate) continue;
+      if (checkedSet && !checkedSet.has(cRoom)) continue;
 
       for (const ex of active) {
         if (String(ex.room || "").trim() !== cRoom) continue;
@@ -87,9 +91,11 @@
     return conflicts;
   }
 
-  function validateBookingPayload(payload, allowedRooms) {
+  function validateBookingPayload(payload, allowedRooms, opts) {
     const errors = [];
     const p = payload || {};
+    const o = opts || {};
+    const allowCustomVenue = Boolean(o.allowCustomVenue);
     const title = String(p.title || "").trim();
     const staff = String(p.staff || "").trim();
     const rooms = Array.isArray(allowedRooms) && allowedRooms.length ? allowedRooms : [];
@@ -111,8 +117,8 @@
       const eMin = parseMinutes(s.endTime);
 
       if (!room) {
-        errors.push(`第 ${i + 1} 節：請選擇活動室`);
-      } else if (rooms.length && !rooms.includes(room)) {
+        errors.push(`第 ${i + 1} 節：請選擇活動室或輸入活動地點`);
+      } else if (!allowCustomVenue && rooms.length && !rooms.includes(room)) {
         errors.push(`第 ${i + 1} 節：無效活動室「${room}」`);
       }
       if (!date) {
@@ -135,11 +141,12 @@
       }
     }
 
-    // Intra-submission overlap guard
+    // Intra-submission overlap guard (only for conflict-checked indoor rooms when allowCustomVenue is enabled)
     for (let i = 0; i < normalizedSessions.length; i++) {
       for (let j = i + 1; j < normalizedSessions.length; j++) {
         const a = normalizedSessions[i];
         const b = normalizedSessions[j];
+        if (allowCustomVenue && rooms.length && !rooms.includes(a.room)) continue;
         if (a.room === b.room && a.date === b.date && hasTimeOverlap(a.startTime, a.endTime, b.startTime, b.endTime)) {
           errors.push(`第 ${i + 1} 節與第 ${j + 1} 節在同一活動室（${a.room} ${a.date}）時段重疊`);
         }
@@ -196,6 +203,7 @@
     const list = Array.isArray(bookings) ? bookings : [];
     const o = opts || {};
     const room = String(o.room || "").trim();
+    const configuredRooms = Array.isArray(o.configuredRooms) ? o.configuredRooms.map((r) => String(r || "").trim()) : [];
     const query = String(o.query || "").trim().toLowerCase();
     const includeCancelled = Boolean(o.includeCancelled);
     const fromDate = o.fromDate ? normalizeIsoDate(o.fromDate) : "";
@@ -204,7 +212,11 @@
       .filter((b) => {
         if (!b) return false;
         if (!includeCancelled && !isActiveBooking(b)) return false;
-        if (room && room !== "ALL" && String(b.room || "").trim() !== room) return false;
+        if (room === "__OTHER__") {
+          if (configuredRooms.includes(String(b.room || "").trim())) return false;
+        } else if (room && room !== "ALL" && String(b.room || "").trim() !== room) {
+          return false;
+        }
         if (fromDate && normalizeIsoDate(b.date) < fromDate) return false;
         if (query) {
           const hay = `${b.title || ""} ${b.staff || ""} ${b.room || ""} ${b.category || ""} ${b.note || ""}`.toLowerCase();

@@ -385,3 +385,51 @@ test("computeMonthlyStats calculates room hours, deduplicates multi-session head
   assert.match(injCsv, /'- 請帶水樽/);
 });
 
+test("custom outdoor venues skip room conflicts, pass validation with allowCustomVenue, and filter cleanly via __OTHER__", () => {
+  const rooms = ["東華服務站(3座地下)", "東華三院社區中心(3座地下)"];
+  const existing = [
+    { id: "B1", title: "流動中醫車", room: "青發街1座對出停車位", date: "2026-12-11", startTime: "09:00", endTime: "13:00", status: "已確認" },
+    { id: "B2", title: "長者班", room: rooms[0], date: "2026-12-11", startTime: "10:00", endTime: "12:00", status: "已確認" }
+  ];
+
+  // Outdoor venue at overlapping time should NOT conflict when conflictCheckedRooms is specified
+  const outdoorConflicts = bookingLogic.findConflicts(
+    [{ room: "青發街1座對出停車位", date: "2026-12-11", startTime: "10:00", endTime: "12:00" }],
+    existing,
+    [],
+    rooms
+  );
+  assert.equal(outdoorConflicts.length, 0);
+
+  // Indoor room at overlapping time MUST still conflict
+  const indoorConflicts = bookingLogic.findConflicts(
+    [{ room: rooms[0], date: "2026-12-11", startTime: "11:00", endTime: "12:30" }],
+    existing,
+    [],
+    rooms
+  );
+  assert.equal(indoorConflicts.length, 1);
+
+  // validateBookingPayload accepts custom outdoor venue when allowCustomVenue is true
+  const validOutdoor = bookingLogic.validateBookingPayload(
+    {
+      title: "社區漫步",
+      staff: "Hin",
+      publishToBoard: true,
+      sessions: [{ room: "屯門新墟街市", date: "2026-12-15", startTime: "10:00", endTime: "12:00" }]
+    },
+    rooms,
+    { allowCustomVenue: true }
+  );
+  assert.equal(validOutdoor.ok, true);
+
+  // filterBookingsForView supports room: "__OTHER__" with configuredRooms
+  const onlyOther = bookingLogic.filterBookingsForView(existing, {
+    room: "__OTHER__",
+    configuredRooms: rooms
+  });
+  assert.equal(onlyOther.length, 1);
+  assert.equal(onlyOther[0].id, "B1");
+});
+
+
