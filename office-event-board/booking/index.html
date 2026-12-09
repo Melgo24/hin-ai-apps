@@ -6,7 +6,7 @@
   <meta name="robots" content="noindex, nofollow" />
   <meta name="referrer" content="no-referrer" />
   <title>青發街簡約公屋・活動管理及場地預約系統</title>
-  <link rel="stylesheet" href="./booking.css?v=9" />
+  <link rel="stylesheet" href="./booking.css?v=10" />
 </head>
 <body>
   <div class="app-shell">
@@ -324,6 +324,16 @@
         </div>
 
         <div class="section-box">
+          <h3>1b. 活動看板公開 CSV 連結（貼一次，全體同事撳「📺 活動看板」即直入正式看板）</h3>
+          <p class="help-text">直接貼入「看板公開表」發佈嘅 CSV 連結或完整 <code>?sheet=...</code> 網址；系統會自動同步到 Google Sheet，所有同事以後一撳「📺 活動看板」都唔會再見到示範版！</p>
+          <div class="inline-field">
+            <input id="sBoardCsvUrl" class="input" type="url" placeholder="https://docs.google.com/spreadsheets/d/e/.../pub?gid=0&single=true&output=csv" />
+            <button id="btnSaveBoardCsvUrl" class="btn btn-primary" type="button">儲存看板連結</button>
+          </div>
+          <div id="boardCsvMsg" class="api-test-msg is-hidden"></div>
+        </div>
+
+        <div class="section-box">
           <h3>2. 本機示範模式活動室名稱（連總表後由 Google Sheet「設定」分頁控制）</h3>
           <div class="form-grid">
             <label class="field">
@@ -363,8 +373,8 @@
   <!-- Toast notification -->
   <div id="toast" class="toast is-hidden" role="status" aria-live="polite"></div>
 
-  <script src="./config.js?v=9"></script>
-  <script src="./booking-logic.js?v=9"></script>
-  <script src="./booking-app.js?v=9"></script>
+  <script src="./config.js?v=10"></script>
+  <script src="./booking-logic.js?v=10"></script>
+  <script src="./booking-app.js?v=10"></script>
 </body>
 </html>

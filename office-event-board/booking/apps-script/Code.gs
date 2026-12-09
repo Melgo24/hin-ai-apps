@@ -142,6 +142,7 @@ function setupWorkbook() {
       ["活動分類（逗號分隔）", DEFAULT_CATEGORIES.join(", "), "預約表單下拉分類選項"],
       ["團隊存取碼（強烈建議填寫）", "", "填入密碼後，同事打開預約頁及修改／預約皆須先驗證此碼，防止外人查閱內部日程"],
       ["海報主資料夾（貼上 Drive 連結或 ID，留空停用）", "", "只放公開宣傳海報，切勿放街坊報名表單；主資料夾請設為「受限制」，只加授權職員電郵"],
+      ["活動看板公開 CSV 連結（貼上看板公開表 CSV）", "", "填寫後所有同事於預約系統按「📺 活動看板」會自動連去正式看板，不再顯示示範版"],
       ["使用提示", "請確保本試算表共用權限為「受限制」，只將第 1 個活動看板分頁「發佈到網絡 (CSV)」！", "已報名人數請於活動室預約第 K 欄填純數字公式（如 =COUNTA(...) 或 =IMPORTRANGE(...)）"]
     ];
     settingsSheet.getRange(1, 1, defaultRows.length, 3).setValues(defaultRows);
@@ -156,17 +157,24 @@ function setupWorkbook() {
   } else {
     var existingSettingKeys = settingsSheet.getRange(1, 1, settingsSheet.getLastRow(), 1).getValues();
     var hasPosterSetting = false;
+    var hasBoardCsvSetting = false;
     for (var sk = 0; sk < existingSettingKeys.length; sk++) {
-      if (String(existingSettingKeys[sk][0] || "").indexOf("海報主資料夾") !== -1) {
-        hasPosterSetting = true;
-        break;
-      }
+      var kTxt = String(existingSettingKeys[sk][0] || "");
+      if (kTxt.indexOf("海報主資料夾") !== -1) hasPosterSetting = true;
+      if (kTxt.indexOf("活動看板公開 CSV") !== -1 || kTxt.indexOf("看板 CSV") !== -1) hasBoardCsvSetting = true;
     }
     if (!hasPosterSetting) {
       settingsSheet.appendRow([
         "海報主資料夾（貼上 Drive 連結或 ID，留空停用）",
         "",
         "只放公開宣傳海報，切勿放街坊報名表單；主資料夾請設為「受限制」，只加授權職員電郵"
+      ]);
+    }
+    if (!hasBoardCsvSetting) {
+      settingsSheet.appendRow([
+        "活動看板公開 CSV 連結（貼上看板公開表 CSV）",
+        "",
+        "填寫後所有同事於預約系統按「📺 活動看板」會自動連去正式看板，不再顯示示範版"
       ]);
     }
   }
@@ -274,6 +282,20 @@ function extractDriveFolderId_(input) {
   return "";
 }
 
+function normalizeBoardCsvSetting_(raw) {
+  var s = sanitizeSafeUrl_(raw);
+  if (!s) return "";
+  var m = s.match(/[?&]sheet=([^&#]+)/i);
+  if (m && s.split("?")[0].indexOf("docs.google.com/spreadsheets") === -1) {
+    try {
+      s = sanitizeSafeUrl_(decodeURIComponent(m[1]));
+    } catch (e) {
+      s = sanitizeSafeUrl_(m[1]);
+    }
+  }
+  return s;
+}
+
 function readSettings_() {
   var ss = SpreadsheetApp.getActiveSpreadsheet();
   var sh = ss.getSheetByName(SHEET_SETTINGS);
@@ -282,7 +304,8 @@ function readSettings_() {
       rooms: DEFAULT_ROOMS.slice(),
       categories: DEFAULT_CATEGORIES.slice(),
       pin: "",
-      posterRootFolderId: ""
+      posterRootFolderId: "",
+      boardCsvUrl: ""
     };
   }
   var range = sh.getRange(1, 1, sh.getLastRow(), 2);
@@ -291,6 +314,7 @@ function readSettings_() {
   var categories = DEFAULT_CATEGORIES.slice();
   var pin = "";
   var posterRootFolderId = "";
+  var boardCsvUrl = "";
 
   for (var i = 1; i < vals.length; i++) {
     var key = String(vals[i][0] || "").trim();
@@ -305,9 +329,11 @@ function readSettings_() {
       pin = v;
     } else if (key.indexOf("海報主資料夾") !== -1 && v) {
       posterRootFolderId = extractDriveFolderId_(v);
+    } else if ((key.indexOf("活動看板公開 CSV") !== -1 || key.indexOf("看板 CSV") !== -1) && v) {
+      boardCsvUrl = normalizeBoardCsvSetting_(v);
     }
   }
-  return { rooms: rooms, categories: categories, pin: pin, posterRootFolderId: posterRootFolderId };
+  return { rooms: rooms, categories: categories, pin: pin, posterRootFolderId: posterRootFolderId, boardCsvUrl: boardCsvUrl };
 }
 
 function readBookings_() {
@@ -1153,7 +1179,8 @@ function doGet(e) {
         rooms: settings.rooms,
         categories: settings.categories,
         pinRequired: false,
-        posterDriveEnabled: Boolean(settings.posterRootFolderId)
+        posterDriveEnabled: Boolean(settings.posterRootFolderId),
+        boardCsvUrl: settings.boardCsvUrl || ""
       },
       bookings: stripInternalFields_(bookings)
     });
@@ -1192,9 +1219,42 @@ function doPost(e) {
           rooms: settings.rooms,
           categories: settings.categories,
           pinRequired: Boolean(settings.pin),
-          posterDriveEnabled: Boolean(settings.posterRootFolderId)
+          posterDriveEnabled: Boolean(settings.posterRootFolderId),
+          boardCsvUrl: settings.boardCsvUrl || ""
         },
         bookings: stripInternalFields_(readBookings_())
+      });
+    }
+
+    if (action === "saveboardcsvurl") {
+      var cleanBoardUrl = normalizeBoardCsvSetting_(req.boardCsvUrl);
+      var setSheet = ss.getSheetByName(SHEET_SETTINGS);
+      if (setSheet) {
+        var lastS = setSheet.getLastRow();
+        var updatedRowIdx = -1;
+        if (lastS >= 2) {
+          var sKeys = setSheet.getRange(1, 1, lastS, 1).getValues();
+          for (var si = 1; si < sKeys.length; si++) {
+            var skStr = String(sKeys[si][0] || "");
+            if (skStr.indexOf("活動看板公開 CSV") !== -1 || skStr.indexOf("看板 CSV") !== -1) {
+              updatedRowIdx = si + 1;
+              break;
+            }
+          }
+        }
+        if (updatedRowIdx > 0) {
+          setSheet.getRange(updatedRowIdx, 2).setValue(cleanBoardUrl);
+        } else {
+          setSheet.appendRow([
+            "活動看板公開 CSV 連結（貼上看板公開表 CSV）",
+            cleanBoardUrl,
+            "填寫後所有同事於預約系統按「📺 活動看板」會自動連去正式看板，不再顯示示範版"
+          ]);
+        }
+      }
+      return jsonResponse_({
+        ok: true,
+        boardCsvUrl: cleanBoardUrl
       });
     }
 
