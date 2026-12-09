@@ -504,3 +504,117 @@ test("Apps Script Code.gs: poster-only Drive subfolder automation works cleanly 
   assert.equal(sheets.get("工作表1")._data[1][7], "https://drive.google.com/file/d/FILE_V2/view?usp=drivesdk");
   assert.equal(sheets.get("工作表1")._data[1][8], "https://forms.gle/manual-link");
 });
+
+test("Apps Script Code.gs: importExistingBoardRoomEvents imports real multi-line room events idempotently without duplicating outdoor rows", () => {
+  const ROOM_2 = "東華三院社區中心(3座地下)";
+  const existingTab1 = [
+    ["活動名稱", "日期", "時間", "地點", "分類", "總名額", "已報名", "海報連結", "報名連結", "簡介", "顯示"],
+    ["屯門社區漫步", "2026/12/03", "10:00 - 11:30", "屯門新墟街市", "", "", "", "https://drive.google.com/file/d/P1/view", "", "", "是"],
+    [
+      "聖誕裝飾工作坊",
+      "2026/12/04 10:00 - 12:00 (聖誕松果裝飾或扭扭棒聖誕樹/花圈)\n15:00 - 17:00 (紙環/紙巾聖誕樹或聖誕罐頭星)\n2026/12/08 10:00 - 12:00 (聖誕松果裝飾或扭扭棒聖誕樹/花圈)\n15:00 - 17:00 (紙環/紙巾聖誕樹或聖誕罐頭星)\n2026/12/05 10:00 - 12:00 (紙環/紙巾聖誕樹或聖誕罐頭星)",
+      "",
+      ROOM_2,
+      "",
+      "",
+      "",
+      "https://drive.google.com/file/d/P2/view",
+      "",
+      "",
+      "是"
+    ],
+    ["週末電影樂", "2026/12/05", "14:30 - 16:00", ROOM_2, "", "30", "", "https://drive.google.com/file/d/P3/view", "https://forms.gle/movie", "", "是"],
+    [
+      "安全家居・樂活人生 - 職業治療工作坊",
+      "2026/12/10 14:00 - 15:40 (第一批)\n15:50 - 17:30 (第二批)",
+      "",
+      `${ROOM_2} 及第一座示範單位`,
+      "",
+      "20",
+      "",
+      "https://drive.google.com/file/d/P4/view",
+      "https://forms.gle/ot",
+      "",
+      "是"
+    ],
+    [
+      "聖誕裝飾工作坊",
+      "2026/12/10 10:00 - 12:00 (聖誕松果裝飾或扭扭棒聖誕樹/花圈\n或紙環/紙巾聖誕樹或聖誕罐頭星)\n2026/12/11 10:00 - 12:00 (聖誕松果裝飾或扭扭棒聖誕樹/花圈\n或紙環/紙巾聖誕樹或聖誕罐頭星)",
+      "",
+      ROOM_2,
+      "",
+      "",
+      "",
+      "https://drive.google.com/file/d/P5/view",
+      "",
+      "",
+      "是"
+    ],
+    ["東華三院流動中醫車服務", "2026/12/11, 2026/12/18 09:00 - 13:00", "", "青發街簡約公屋1座對出停車位", "", "", "", "https://drive.google.com/file/d/P6/view", "", "", "是"],
+    [
+      "黃金第二屆 - 肩頸保健物理治療活動",
+      "2026/12/16 14:00 - 15:30\n諮詢物理治療師時間: 15:30 - 17:00",
+      "",
+      ROOM_2,
+      "",
+      "",
+      "",
+      "https://drive.google.com/file/d/P7/view",
+      "https://forms.gle/physio",
+      "",
+      "是"
+    ],
+    ["喜動圖書館", "2027/1/25", "11:00 - 20:00", "青發街簡約公屋", "", "", "", "https://drive.google.com/file/d/P8/view", "", "", "是"]
+  ];
+
+  const { sandbox, sheets } = createMockSpreadsheetEnv(existingTab1);
+  sandbox.setupWorkbook();
+
+  const res1 = sandbox.importExistingBoardRoomEvents();
+  assert.equal(res1.ok, true);
+  assert.equal(res1.importedEvents, 5, "Should import the 5 room-based events");
+  assert.equal(res1.importedSessions, 12, "5 + 1 + 2 + 2 + 2 = 12 room sessions");
+  assert.equal(res1.skippedNonRoom, 3, "Should leave 3 outdoor events untouched");
+
+  const getResp = parseResp(sandbox.doGet({ parameter: {} }));
+  assert.equal(getResp.bookings.length, 12);
+
+  // Verify specific parsed sessions
+  const movie = getResp.bookings.find((b) => b.title === "週末電影樂");
+  assert.equal(movie.date, "2026-12-05");
+  assert.equal(movie.startTime, "14:30");
+  assert.equal(movie.endTime, "16:00");
+  assert.equal(movie.capacity, "30");
+  assert.equal(movie.regUrl, "https://forms.gle/movie");
+
+  const otSessions = getResp.bookings.filter((b) => b.title.includes("安全家居"));
+  assert.equal(otSessions.length, 2);
+  assert.equal(otSessions[0].date, "2026-12-10");
+  assert.equal(otSessions[0].startTime, "14:00");
+  assert.equal(otSessions[0].endTime, "15:40");
+  assert.equal(otSessions[1].date, "2026-12-10");
+  assert.equal(otSessions[1].startTime, "15:50");
+  assert.equal(otSessions[1].endTime, "17:30");
+  assert.equal(otSessions[0].room, ROOM_2);
+
+  const physio = getResp.bookings.filter((b) => b.title.includes("肩頸保健"));
+  assert.equal(physio.length, 2);
+  assert.equal(physio[0].date, "2026-12-16");
+  assert.equal(physio[0].startTime, "14:00");
+  assert.equal(physio[0].endTime, "15:30");
+  assert.equal(physio[1].date, "2026-12-16");
+  assert.equal(physio[1].startTime, "15:30");
+  assert.equal(physio[1].endTime, "17:00");
+  assert.ok(physio[1].note.includes("諮詢物理治療師時間"));
+
+  // Board tab must NOT have duplicate rows (3 outdoor + 5 synced = 8 data rows + 1 header = 9)
+  const boardRows = sheets.get("工作表1")._data.filter((r) => r && r[0]);
+  assert.equal(boardRows.length, 9, "Board tab should have 1 header + 3 outdoor + 5 synced = 9 rows (zero duplicates)");
+
+  // Running import a second time must be 100% idempotent (0 new rows!)
+  const res2 = sandbox.importExistingBoardRoomEvents();
+  assert.equal(res2.ok, true);
+  assert.equal(res2.importedEvents, 0);
+  assert.equal(res2.importedSessions, 0);
+  assert.equal(parseResp(sandbox.doGet({ parameter: {} })).bookings.length, 12);
+});
