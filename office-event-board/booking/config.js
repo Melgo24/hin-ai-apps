@@ -1,7 +1,7 @@
 // 青發街簡約公屋活動室預約系統預設設定
 window.ROOM_BOOKING_CONFIG = {
   // 系統標題
-  appTitle: "青發街簡約公屋・活動室預約系統",
+  appTitle: "青發街簡約公屋・活動管理及場地預約系統",
 
   // 預設 Google Apps Script Web App 網址（留空即以「示範模式」運作，亦可在右上角 ⚙️ 或網址 ?api= 設定）
   appsScriptUrl: "",

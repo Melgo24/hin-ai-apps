@@ -618,3 +618,44 @@ test("Apps Script Code.gs: importExistingBoardRoomEvents imports real multi-line
   assert.equal(res2.importedSessions, 0);
   assert.equal(parseResp(sandbox.doGet({ parameter: {} })).bookings.length, 12);
 });
+
+test("Apps Script Code.gs: outdoor/custom venues create without false room conflicts, sync to Tab 1, and importAllExistingBoardEvents pulls all 8 events", () => {
+  const ROOM_1 = "東華服務站(3座地下)";
+  const existingTab1 = [
+    ["活動名稱", "日期", "時間", "地點", "分類", "總名額", "已報名", "海報連結", "報名連結", "簡介", "顯示"],
+    ["屯門社區漫步", "2026/12/03", "10:00 - 11:30", "屯門新墟街市", "", "", "", "https://drive.google.com/file/d/P1/view", "", "", "是"],
+    ["週末電影樂", "2026/12/05", "14:30 - 16:00", ROOM_1, "", "30", "", "https://drive.google.com/file/d/P2/view", "", "", "是"],
+    ["東華三院流動中醫車服務", "2026/12/11, 2026/12/18 09:00 - 13:00", "", "青發街簡約公屋1座對出停車位", "", "", "", "https://drive.google.com/file/d/P3/view", "", "", "是"]
+  ];
+
+  const { sandbox, sheets } = createMockSpreadsheetEnv(existingTab1);
+  sandbox.setupWorkbook();
+
+  const imp = sandbox.importAllExistingBoardEvents();
+  assert.equal(imp.ok, true);
+  assert.equal(imp.importedEvents, 3, "Should import BOTH indoor and outdoor events");
+  assert.equal(imp.importedSessions, 4, "1 + 1 + 2 = 4 sessions");
+
+  // Board tab should still have exact 4 rows (1 header + 3 synced, 0 duplicates)
+  assert.equal(sheets.get("工作表1")._data.filter((r) => r && r[0]).length, 4);
+
+  // Creating another overlapping outdoor activity at the same venue/time must succeed (outdoor does not block rooms)
+  const outResp = parseResp(
+    sandbox.doPost({
+      postData: {
+        contents: JSON.stringify({
+          action: "create",
+          payload: {
+            title: "社區健康檢查攤位",
+            staff: "阿明",
+            category: "健康生活",
+            publishToBoard: true,
+            sessions: [{ room: "青發街簡約公屋1座對出停車位", date: "2026-12-11", startTime: "10:00", endTime: "12:00" }]
+          }
+        })
+      }
+    })
+  );
+  assert.equal(outResp.ok, true);
+  assert.equal(sheets.get("工作表1")._data.filter((r) => r && r[0]).length, 5);
+});

@@ -256,6 +256,7 @@
     posterDriveEnabled: false,
     bookings: [],
     view: "week", // "week" | "month" | "list" | "stats"
+    monthPanelMode: "month", // "month" | "day"
     roomFilter: "ALL",
     anchorDate: todayIso(),
     selectedDate: todayIso(),
@@ -285,8 +286,21 @@
   }
 
   function getRoomIndex(roomName) {
-    const idx = state.rooms.indexOf(roomName);
-    return idx >= 0 ? idx : 0;
+    return state.rooms.indexOf(roomName); // 0=Room1, 1=Room2, -1=Other/Outdoor
+  }
+
+  function getRoomClass(roomName) {
+    const idx = getRoomIndex(roomName);
+    if (idx === 1) return "is-room-b";
+    if (idx === -1) return "is-room-other";
+    return "";
+  }
+
+  function getRoomBadgeClass(roomName) {
+    const idx = getRoomIndex(roomName);
+    if (idx === 1) return "badge-room-b";
+    if (idx === -1) return "badge-room-other";
+    return "badge-room-a";
   }
 
   function updateModeHeader(statusMsg) {
@@ -413,8 +427,9 @@
   function renderRoomLegend() {
     const container = $("roomLegend");
     const items = [
-      { key: "ALL", label: "全部活動室", dot: "" },
-      ...state.rooms.map((r, i) => ({ key: r, label: r, dot: i === 0 ? "dot-a" : "dot-b" }))
+      { key: "ALL", label: "全部場地", dot: "" },
+      ...state.rooms.map((r, i) => ({ key: r, label: r, dot: i === 0 ? "dot-a" : "dot-b" })),
+      { key: "__OTHER__", label: "🌳 其他／戶外場地", dot: "dot-other" }
     ];
 
     container.innerHTML = items
@@ -444,17 +459,18 @@
   }
 
   function renderBookingChip(b) {
-    const isB = getRoomIndex(b.room) === 1;
+    const roomCls = getRoomClass(b.room);
     const boardIcon = b.publishToBoard ? `<span title="已同步至公眾活動看板">📺</span>` : "";
     const noteText = b.note ? ` · ${escapeHtml(b.note)}` : "";
+    const venueHint = getRoomIndex(b.room) === -1 ? `📍 ${escapeHtml(b.room)} · ` : "";
     return `
-      <button class="booking-chip ${isB ? "is-room-b" : ""}" type="button" data-booking-id="${escapeHtml(b.id)}">
+      <button class="booking-chip ${roomCls}" type="button" data-booking-id="${escapeHtml(b.id)}">
         <div class="chip-time">
           <span>${escapeHtml(b.startTime)}–${escapeHtml(b.endTime)}</span>
           ${boardIcon}
         </div>
         <div class="chip-title">${escapeHtml(b.title)}</div>
-        <div class="chip-meta">${escapeHtml(b.staff)}${noteText}</div>
+        <div class="chip-meta">${venueHint}${escapeHtml(b.staff)}${noteText}</div>
       </button>
     `;
   }
@@ -465,14 +481,17 @@
     const endDt = Logic.parseIsoLocal(weekDates[6]);
     $("periodLabel").textContent = `${startDt.getFullYear()}年${startDt.getMonth() + 1}月${startDt.getDate()}日 – ${endDt.getMonth() + 1}月${endDt.getDate()}日`;
 
-    const roomsToShow = state.roomFilter === "ALL" ? state.rooms : state.rooms.filter((r) => r === state.roomFilter);
+    const roomsToShow = state.roomFilter === "ALL"
+      ? state.rooms
+      : (state.roomFilter === "__OTHER__" ? [] : state.rooms.filter((r) => r === state.roomFilter));
+    const showOtherLane = state.roomFilter === "ALL" || state.roomFilter === "__OTHER__";
     const activeBookings = state.bookings.filter(Logic.isActiveBooking);
     const today = todayIso();
 
     const html = weekDates
       .map((iso) => {
         const isToday = iso === today ? "is-today" : "";
-        const lanesHtml = roomsToShow
+        let lanesHtml = roomsToShow
           .map((room) => {
             const idx = getRoomIndex(room);
             const dotClass = idx === 0 ? "dot-a" : "dot-b";
@@ -495,6 +514,26 @@
             `;
           })
           .join("");
+
+        if (showOtherLane) {
+          const otherItems = activeBookings
+            .filter((b) => b.date === iso && !state.rooms.includes(b.room))
+            .sort((a, b) => a.startTime.localeCompare(b.startTime));
+          if (otherItems.length || state.roomFilter === "__OTHER__") {
+            const otherContent = otherItems.length
+              ? otherItems.map(renderBookingChip).join("")
+              : `<div class="slot-empty" data-quick-date="${iso}" data-quick-room="__CUSTOM__">未有戶外／其他場地活動 · 按此新增</div>`;
+            lanesHtml += `
+              <div class="room-lane">
+                <div class="room-lane-head">
+                  <span class="room-lane-name"><span class="room-dot dot-other"></span> 🌳 其他／戶外場地</span>
+                  <button class="room-lane-add" type="button" data-quick-date="${iso}" data-quick-room="__CUSTOM__">＋新增</button>
+                </div>
+                ${otherContent}
+              </div>
+            `;
+          }
+        }
 
         return `
           <div class="day-col ${isToday}">
@@ -520,17 +559,23 @@
     const dt = Logic.parseIsoLocal(state.anchorDate);
     const year = dt.getFullYear();
     const month = dt.getMonth() + 1;
+    const monthPrefix = `${year}-${String(month).padStart(2, "0")}-`;
     $("periodLabel").textContent = `${year} 年 ${month} 月`;
 
     const cells = Logic.buildMonthGrid(year, month);
     const activeBookings = Logic.filterBookingsForView(state.bookings, {
       room: state.roomFilter,
+      configuredRooms: state.rooms,
       includeCancelled: false
     });
     const byDate = new Map();
+    const monthItems = [];
     for (const b of activeBookings) {
       if (!byDate.has(b.date)) byDate.set(b.date, []);
       byDate.get(b.date).push(b);
+      if (String(b.date || "").startsWith(monthPrefix)) {
+        monthItems.push(b);
+      }
     }
 
     const today = todayIso();
@@ -541,8 +586,8 @@
         const tags = items
           .slice(0, 3)
           .map((b) => {
-            const isB = getRoomIndex(b.room) === 1;
-            return `<div class="month-mini-tag ${isB ? "is-room-b" : ""}">${escapeHtml(b.startTime)} ${escapeHtml(b.title)}</div>`;
+            const roomCls = getRoomClass(b.room);
+            return `<div class="month-mini-tag ${roomCls}">${escapeHtml(b.startTime)} ${escapeHtml(b.title)}</div>`;
           })
           .join("");
         const more = items.length > 3 ? `<div class="month-more">+${items.length - 3} 筆</div>` : "";
@@ -568,33 +613,52 @@
     grid.querySelectorAll("[data-select-day]").forEach((btn) => {
       btn.addEventListener("click", () => {
         state.selectedDate = btn.getAttribute("data-select-day") || todayIso();
+        state.monthPanelMode = "day";
         renderMonthView();
       });
     });
 
-    renderSelectedDayPanel(byDate.get(state.selectedDate) || []);
+    renderSelectedDayPanel(byDate.get(state.selectedDate) || [], monthItems, year, month);
   }
 
-  function renderSelectedDayPanel(dayItems) {
-    const iso = state.selectedDate;
-    $("selectedDayTitle").textContent = `${iso}（${getWeekdayLabel(iso)}）`;
+  function renderSelectedDayPanel(dayItems, monthItems, year, month) {
+    const isMonthMode = state.monthPanelMode !== "day";
+    $("btnMonthPanelAll").classList.toggle("is-active", isMonthMode);
+    $("btnMonthPanelDay").classList.toggle("is-active", !isMonthMode);
+    $("btnMonthPanelAll").textContent = `🗓️ 本月全部 (${monthItems.length})`;
+
+    const itemsToShow = isMonthMode ? monthItems : dayItems;
+    if (isMonthMode) {
+      $("selectedDayTitle").textContent = `${year} 年 ${month} 月全部活動（共 ${monthItems.length} 節）`;
+    } else {
+      const iso = state.selectedDate;
+      $("selectedDayTitle").textContent = `${iso}（${getWeekdayLabel(iso)}）`;
+    }
+
     const listEl = $("selectedDayList");
-    if (!dayItems.length) {
-      listEl.innerHTML = `<div class="empty-state">呢日兩間活動室暫時未有預約，按右上角「＋ 預約呢日」即可借用。</div>`;
+    if (!itemsToShow.length) {
+      listEl.innerHTML = isMonthMode
+        ? `<div class="empty-state">${year} 年 ${month} 月暫時未有活動紀錄，按右上角「＋ 新增活動」即可加入並同步上看板。</div>`
+        : `<div class="empty-state">呢日暫時未有活動，按右上角「＋ 新增活動」即可借用或新增。</div>`;
       return;
     }
-    listEl.innerHTML = dayItems
+
+    listEl.innerHTML = itemsToShow
       .map((b) => {
-        const isB = getRoomIndex(b.room) === 1;
-        const badgeCls = isB ? "badge-room-b" : "badge-room-a";
+        const roomCls = getRoomClass(b.room);
+        const badgeCls = getRoomBadgeClass(b.room);
+        const datePrefix = isMonthMode ? `<strong>${escapeHtml(formatShortDate(b.date))} (${getWeekdayLabel(b.date)})</strong> ` : "";
         return `
-          <button class="booking-chip ${isB ? "is-room-b" : ""}" type="button" data-booking-id="${escapeHtml(b.id)}">
+          <button class="booking-chip ${roomCls}" type="button" data-booking-id="${escapeHtml(b.id)}">
             <div class="chip-time">
-              <span><span class="badge ${badgeCls}">${escapeHtml(b.room)}</span> ${escapeHtml(b.startTime)}–${escapeHtml(b.endTime)}</span>
-              ${b.publishToBoard ? "<span>📺</span>" : ""}
+              <span>${datePrefix}${escapeHtml(b.startTime)}–${escapeHtml(b.endTime)}</span>
+              ${b.publishToBoard ? "<span title=\"已同步上公眾看板\">📺</span>" : ""}
             </div>
             <div class="chip-title">${escapeHtml(b.title)}</div>
-            <div class="chip-meta">負責同事：${escapeHtml(b.staff)}${b.note ? ` · ${escapeHtml(b.note)}` : ""}</div>
+            <div class="chip-meta">
+              <span class="badge ${badgeCls}">${escapeHtml(b.room)}</span>
+              · ${escapeHtml(b.staff)}${b.note ? ` · ${escapeHtml(b.note)}` : ""}
+            </div>
           </button>
         `;
       })
@@ -611,6 +675,7 @@
 
     let list = Logic.filterBookingsForView(state.bookings, {
       room: state.roomFilter,
+      configuredRooms: state.rooms,
       query,
       includeCancelled,
       fromDate: upcomingOnly ? todayIso() : ""
@@ -628,9 +693,9 @@
 
     container.innerHTML = list
       .map((b) => {
-        const isB = getRoomIndex(b.room) === 1;
+        const roomCls = getRoomClass(b.room);
         const cancelled = !Logic.isActiveBooking(b);
-        const roomBadge = `<span class="badge ${isB ? "badge-room-b" : "badge-room-a"}">${escapeHtml(b.room)}</span>`;
+        const roomBadge = `<span class="badge ${getRoomBadgeClass(b.room)}">${escapeHtml(b.room)}</span>`;
         const boardBadge = b.publishToBoard
           ? `<span class="badge badge-board">📺 同步上看板</span>`
           : `<span class="badge badge-internal">僅佔用房期</span>`;
@@ -649,7 +714,7 @@
           : "";
 
         return `
-          <div class="list-card ${isB ? "is-room-b" : ""} ${cancelled ? "is-cancelled" : ""}" data-booking-id="${escapeHtml(b.id)}">
+          <div class="list-card ${roomCls} ${cancelled ? "is-cancelled" : ""}" data-booking-id="${escapeHtml(b.id)}">
             <div class="list-card-main">
               <div class="list-card-title">
                 <span>${escapeHtml(b.title)}</span>
@@ -697,7 +762,8 @@
       el.addEventListener("click", (e) => {
         e.stopPropagation();
         const date = el.getAttribute("data-quick-date") || todayIso();
-        const room = el.getAttribute("data-quick-room") || (state.roomFilter !== "ALL" ? state.roomFilter : state.rooms[0]);
+        const rawRoom = el.getAttribute("data-quick-room");
+        const room = rawRoom || (state.roomFilter === "__OTHER__" ? "__CUSTOM__" : (state.roomFilter !== "ALL" ? state.roomFilter : state.rooms[0]));
         openBookingModal({ presetDate: date, presetRoom: room });
       });
     });
@@ -713,16 +779,18 @@
     const printedAt = new Date().toLocaleString("zh-HK", { hour12: false });
 
     const roomCardsHtml = stats.byRoom
-      .map((r, idx) => {
-        const isB = idx === 1;
+      .map((r) => {
+        const idx = getRoomIndex(r.room);
+        const dotCls = idx === 1 ? "dot-b" : (idx === -1 ? "dot-other" : "dot-a");
+        const fillCls = idx === 1 ? "is-room-b" : (idx === -1 ? "is-room-other" : "");
         return `
           <div class="room-stat-row">
             <div class="room-stat-top">
-              <span><span class="room-dot ${isB ? "dot-b" : "dot-a"}"></span> ${escapeHtml(r.room)}</span>
+              <span><span class="room-dot ${dotCls}"></span> ${escapeHtml(r.room)}</span>
               <span>${r.hours} 小時（${r.sharePct}%）</span>
             </div>
             <div class="progress-track">
-              <div class="progress-fill ${isB ? "is-room-b" : ""}" style="width:${Math.min(100, r.sharePct)}%"></div>
+              <div class="progress-fill ${fillCls}" style="width:${Math.min(100, r.sharePct)}%"></div>
             </div>
             <div class="room-stat-meta">
               <span>總場次：<strong>${r.sessions}</strong></span>
@@ -800,7 +868,7 @@
       </div>
 
       <div class="stats-panel">
-        <h3>🏢 兩間活動室使用率對比</h3>
+        <h3>🏢 各活動室及場地使用率對比</h3>
         ${roomCardsHtml}
       </div>
 
@@ -882,16 +950,17 @@
   }
 
   function createSessionRowHtml(session, allowRemove) {
-    const roomList = state.rooms.slice();
-    if (session.room && !roomList.includes(session.room)) {
-      roomList.push(session.room);
-    }
+    const isCustom = Boolean(session.room === "__CUSTOM__" || (session.room && !state.rooms.includes(session.room)));
+    const customVenueText = session.room === "__CUSTOM__" ? "" : (isCustom ? session.room : "");
     const startTimes = Logic.mergeTimeOptions(TIME_OPTIONS, session.startTime);
     const endTimes = Logic.mergeTimeOptions(TIME_OPTIONS, session.endTime);
 
-    const roomOpts = roomList
-      .map((r) => `<option value="${escapeHtml(r)}" ${r === session.room ? "selected" : ""}>${escapeHtml(r)}</option>`)
-      .join("");
+    const roomOpts = [
+      ...state.rooms.map(
+        (r) => `<option value="${escapeHtml(r)}" ${!isCustom && r === session.room ? "selected" : ""}>${escapeHtml(r)}</option>`
+      ),
+      `<option value="__CUSTOM__" ${isCustom ? "selected" : ""}>🌳 其他／戶外場地（不佔活動室）</option>`
+    ].join("");
     const startOpts = startTimes
       .map((t) => `<option value="${t}" ${t === session.startTime ? "selected" : ""}>${t}</option>`)
       .join("");
@@ -902,7 +971,7 @@
     return `
       <div class="session-row">
         <label class="field session-room-field">
-          <span>活動室</span>
+          <span>活動室 / 場地</span>
           <select class="input s-room">${roomOpts}</select>
         </label>
         <label class="field session-date-field">
@@ -919,28 +988,49 @@
         </label>
         <label class="field session-note-field">
           <span>場次備註（選填）</span>
-          <input class="input s-note" type="text" value="${escapeHtml(session.note || "")}" placeholder="例如：初階班" />
+          <input class="input s-note" type="text" value="${escapeHtml(session.note || "")}" placeholder="例如：第一批 / 初階班" />
         </label>
         ${allowRemove ? `<button class="btn-remove-session" type="button" title="移除此節">✕</button>` : `<div class="session-spacer"></div>`}
+        <label class="field session-custom-venue ${isCustom ? "" : "is-hidden"}">
+          <span>請輸入活動地點（會同步顯示於活動看板）<em class="req">*</em></span>
+          <input class="input s-custom-room" type="text" value="${escapeHtml(customVenueText)}" placeholder="例如：青發街簡約公屋1座對出停車位、屯門新墟街市..." />
+        </label>
       </div>
     `;
   }
 
   function collectFormSessions() {
     const rows = Array.from($("sessionsContainer").querySelectorAll(".session-row"));
-    return rows.map((row) => ({
-      room: row.querySelector(".s-room").value,
-      date: row.querySelector(".s-date").value,
-      startTime: row.querySelector(".s-start").value,
-      endTime: row.querySelector(".s-end").value,
-      note: row.querySelector(".s-note").value.trim()
-    }));
+    return rows.map((row) => {
+      const selVal = row.querySelector(".s-room").value;
+      const customVal = (row.querySelector(".s-custom-room").value || "").trim();
+      return {
+        room: selVal === "__CUSTOM__" ? customVal : selVal,
+        isCustom: selVal === "__CUSTOM__",
+        date: row.querySelector(".s-date").value,
+        startTime: row.querySelector(".s-start").value,
+        endTime: row.querySelector(".s-end").value,
+        note: row.querySelector(".s-note").value.trim()
+      };
+    });
   }
 
   function renderSessionRows(sessions, isEditMode) {
     const container = $("sessionsContainer");
     const allowRemove = !isEditMode && sessions.length > 1;
     container.innerHTML = sessions.map((s) => createSessionRowHtml(s, allowRemove)).join("");
+
+    container.querySelectorAll(".session-row").forEach((row) => {
+      const roomSel = row.querySelector(".s-room");
+      const customWrap = row.querySelector(".session-custom-venue");
+      const customInput = row.querySelector(".s-custom-room");
+      roomSel.addEventListener("change", () => {
+        const isCustom = roomSel.value === "__CUSTOM__";
+        customWrap.classList.toggle("is-hidden", !isCustom);
+        if (isCustom && customInput) customInput.focus();
+        updateLiveConflictBanner();
+      });
+    });
 
     container.querySelectorAll("input, select").forEach((el) => {
       el.addEventListener("change", updateLiveConflictBanner);
@@ -965,9 +1055,14 @@
     const editId = $("editBookingId").value.trim();
     const excludeIds = editId ? [editId] : [];
 
-    // Check basic time validity & intra-submission overlaps
+    // Check basic time validity & intra-submission overlaps (for indoor rooms)
     for (let i = 0; i < sessions.length; i++) {
       const s = sessions[i];
+      if (!s.room) {
+        banner.className = "conflict-banner is-error";
+        banner.textContent = `⚠️ 第 ${i + 1} 節：請輸入戶外／其他場地名稱`;
+        return false;
+      }
       const sMin = Logic.parseMinutes(s.startTime);
       const eMin = Logic.parseMinutes(s.endTime);
       if (sMin === null || eMin === null || eMin <= sMin) {
@@ -975,17 +1070,19 @@
         banner.textContent = `⚠️ 第 ${i + 1} 節：結束時間必須遲於開始時間`;
         return false;
       }
-      for (let j = i + 1; j < sessions.length; j++) {
-        const b = sessions[j];
-        if (s.room === b.room && s.date === b.date && Logic.hasTimeOverlap(s.startTime, s.endTime, b.startTime, b.endTime)) {
-          banner.className = "conflict-banner is-error";
-          banner.textContent = `⚠️ 第 ${i + 1} 節與第 ${j + 1} 節喺 ${s.room} (${s.date}) 時段重疊`;
-          return false;
+      if (state.rooms.includes(s.room)) {
+        for (let j = i + 1; j < sessions.length; j++) {
+          const b = sessions[j];
+          if (s.room === b.room && s.date === b.date && Logic.hasTimeOverlap(s.startTime, s.endTime, b.startTime, b.endTime)) {
+            banner.className = "conflict-banner is-error";
+            banner.textContent = `⚠️ 第 ${i + 1} 節與第 ${j + 1} 節喺 ${s.room} (${s.date}) 時段重疊`;
+            return false;
+          }
         }
       }
     }
 
-    const conflicts = Logic.findConflicts(sessions, state.bookings, excludeIds);
+    const conflicts = Logic.findConflicts(sessions, state.bookings, excludeIds, state.rooms);
     if (conflicts.length) {
       const c = conflicts[0];
       banner.className = "conflict-banner is-error";
@@ -993,8 +1090,11 @@
       return false;
     }
 
+    const allOutdoor = sessions.every((s) => !state.rooms.includes(s.room));
     banner.className = "conflict-banner is-ok";
-    banner.textContent = `✅ 所選 ${sessions.length} 個時段未見撞期，可以即時申請`;
+    banner.textContent = allOutdoor
+      ? `✅ 戶外／其他場地不佔用活動室，可直接提交並自動同步上活動看板`
+      : `✅ 所選 ${sessions.length} 個時段未見撞期，可以即時申請`;
     return true;
   }
 
@@ -1003,7 +1103,7 @@
     const editBooking = o.booking || null;
     const isEdit = Boolean(editBooking);
 
-    $("bookingModalTitle").textContent = isEdit ? "✏️ 編輯活動（更改詳情 / 補填海報及報名連結）" : "申請借用活動室";
+    $("bookingModalTitle").textContent = isEdit ? "✏️ 編輯活動（更改詳情 / 補填海報及報名連結）" : "＋ 新增活動 / 借用活動室";
     $("btnSubmitBooking").textContent = isEdit ? "儲存修改並同步看板" : "確認提交預約";
     $("editBookingId").value = isEdit ? editBooking.id : "";
     $("btnAddSession").classList.toggle("is-hidden", isEdit);
@@ -1100,15 +1200,14 @@
       sessions
     };
 
-    const allowedRooms = isEdit ? Array.from(new Set([...state.rooms, ...sessions.map((s) => s.room).filter(Boolean)])) : state.rooms;
-    const validation = Logic.validateBookingPayload(payload, allowedRooms);
+    const validation = Logic.validateBookingPayload(payload, state.rooms, { allowCustomVenue: true });
     if (!validation.ok) {
       errBox.textContent = validation.errors.join("；");
       errBox.classList.remove("is-hidden");
       return;
     }
 
-    const conflicts = Logic.findConflicts(validation.normalizedSessions, state.bookings, isEdit ? [editId] : []);
+    const conflicts = Logic.findConflicts(validation.normalizedSessions, state.bookings, isEdit ? [editId] : [], state.rooms);
     if (conflicts.length) {
       const c = conflicts[0];
       errBox.textContent = `撞期：${c.existing.room} 於 ${c.existing.date} ${c.existing.startTime}–${c.existing.endTime} 已被「${c.existing.title}」（${c.existing.staff}）預約`;
@@ -1298,8 +1397,7 @@
     const active = Logic.isActiveBooking(b);
 
     $("detailTitle").textContent = b.title;
-    const isB = getRoomIndex(b.room) === 1;
-    const roomBadge = `<span class="badge ${isB ? "badge-room-b" : "badge-room-a"}">${escapeHtml(b.room)}</span>`;
+    const roomBadge = `<span class="badge ${getRoomBadgeClass(b.room)}">${escapeHtml(b.room)}</span>`;
     const boardText = b.publishToBoard ? "📺 是（已同步到公眾活動看板）" : "否（僅佔用房間日曆）";
 
     const rows = [
@@ -1526,7 +1624,7 @@
 
   async function handleCopyAppsScript() {
     try {
-      const res = await fetch("./apps-script/Code.gs?v=6", { cache: "no-store" });
+      const res = await fetch("./apps-script/Code.gs?v=7", { cache: "no-store" });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const text = await res.text();
       await navigator.clipboard.writeText(text);
@@ -1700,6 +1798,7 @@
         const dt = Logic.parseIsoLocal(state.anchorDate);
         state.anchorDate = Logic.toIsoDate(new Date(dt.getFullYear(), dt.getMonth() - 1, 1));
         state.selectedDate = state.anchorDate;
+        state.monthPanelMode = "month";
       }
       renderAll();
     });
@@ -1711,6 +1810,7 @@
         const dt = Logic.parseIsoLocal(state.anchorDate);
         state.anchorDate = Logic.toIsoDate(new Date(dt.getFullYear(), dt.getMonth() + 1, 1));
         state.selectedDate = state.anchorDate;
+        state.monthPanelMode = "month";
       }
       renderAll();
     });
@@ -1724,8 +1824,17 @@
     $("btnQuickBookDay").addEventListener("click", () => {
       openBookingModal({
         presetDate: state.selectedDate,
-        presetRoom: state.roomFilter !== "ALL" ? state.roomFilter : state.rooms[0]
+        presetRoom: state.roomFilter === "__OTHER__" ? "__CUSTOM__" : (state.roomFilter !== "ALL" ? state.roomFilter : state.rooms[0])
       });
+    });
+
+    $("btnMonthPanelAll").addEventListener("click", () => {
+      state.monthPanelMode = "month";
+      renderMonthView();
+    });
+    $("btnMonthPanelDay").addEventListener("click", () => {
+      state.monthPanelMode = "day";
+      renderMonthView();
     });
 
     $("searchInput").addEventListener("input", renderListView);
@@ -1756,7 +1865,7 @@
       const cur = collectFormSessions();
       const last = cur[cur.length - 1] || { room: state.rooms[0], date: todayIso(), startTime: "10:00", endTime: "12:00", note: "" };
       cur.push({
-        room: last.room,
+        room: last.isCustom ? (last.room || "__CUSTOM__") : last.room,
         date: addDays(last.date || todayIso(), 2),
         startTime: last.startTime,
         endTime: last.endTime,

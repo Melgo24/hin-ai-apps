@@ -39,7 +39,7 @@ function onOpen() {
       .addItem("2. 立即同步至活動看板分頁", "syncDashboardSheet")
       .addItem("3. 立即掃描海報資料夾並更新連結", "scanPosterFolders")
       .addItem("4. 啟用每 5 分鐘自動偵測海報", "installPosterScanTrigger")
-      .addItem("5. 匯入「活動列表」現有活動室活動至預約表", "importExistingBoardRoomEvents")
+      .addItem("5. 匯入「活動列表」全部現有活動（室內＋戶外）至預約月曆", "importAllExistingBoardEvents")
       .addToUi();
   } catch (err) {
     // Non-UI execution context
@@ -365,13 +365,21 @@ function isActiveStatus_(status) {
   return s !== "已取消" && s.toLowerCase() !== "cancelled";
 }
 
-function findServerConflicts_(candidates, existingBookings, excludeIds) {
+function findServerConflicts_(candidates, existingBookings, excludeIds, checkedRooms) {
   var exMap = {};
   (excludeIds || []).forEach(function (id) { exMap[String(id)] = true; });
+  var checkedMap = null;
+  if (Array.isArray(checkedRooms) && checkedRooms.length) {
+    checkedMap = {};
+    for (var r = 0; r < checkedRooms.length; r++) {
+      checkedMap[String(checkedRooms[r] || "").trim()] = true;
+    }
+  }
   var conflicts = [];
 
   for (var i = 0; i < candidates.length; i++) {
     var c = candidates[i];
+    if (checkedMap && !checkedMap[String(c.room || "").trim()]) continue;
     for (var j = 0; j < existingBookings.length; j++) {
       var b = existingBookings[j];
       if (!isActiveStatus_(b.status)) continue;
@@ -901,7 +909,7 @@ function parseLegacyBoardSessions_(dateRaw, timeRaw, extraLocNote) {
   return sessions;
 }
 
-function importExistingBoardRoomEventsInternal_(ss) {
+function importExistingBoardRoomEventsInternal_(ss, includeAllVenues) {
   var tz = getTz_(ss);
   var settings = readSettings_();
   var boardSheet = getDashboardSheet_(ss);
@@ -950,15 +958,19 @@ function importExistingBoardRoomEventsInternal_(ss) {
       continue;
     }
 
-    var roomMatch = matchConfiguredRoom_(dRow[3] || r[3], settings.rooms);
-    if (!roomMatch) {
+    var rawLocation = String(dRow[3] || r[3] || "").trim();
+    var roomMatch = matchConfiguredRoom_(rawLocation, settings.rooms);
+    if (!roomMatch && !includeAllVenues) {
       skippedNonRoom++;
       continue;
     }
 
+    var targetVenue = roomMatch ? roomMatch.room : (rawLocation || "其他場地");
+    var extraLocNote = roomMatch ? roomMatch.extraLocationNote : "";
+
     var dateText = (r[1] instanceof Date) ? formatDateCell_(r[1], dRow[1], tz) : String(dRow[1] || r[1] || "").trim();
     var timeText = String(dRow[2] || r[2] || "").trim();
-    var parsedSessions = parseLegacyBoardSessions_(dateText, timeText, roomMatch.extraLocationNote);
+    var parsedSessions = parseLegacyBoardSessions_(dateText, timeText, extraLocNote);
     if (!parsedSessions.length) {
       skippedNonRoom++;
       continue;
@@ -981,7 +993,7 @@ function importExistingBoardRoomEventsInternal_(ss) {
         bkId,
         groupId,
         title,
-        sanitizeText_(roomMatch.room),
+        sanitizeText_(targetVenue),
         sess.date,
         sess.startTime,
         sess.endTime,
@@ -1034,12 +1046,40 @@ function importExistingBoardRoomEvents() {
       locked = true;
     }
     var ss = SpreadsheetApp.getActiveSpreadsheet();
-    var res = importExistingBoardRoomEventsInternal_(ss);
+    var res = importExistingBoardRoomEventsInternal_(ss, false);
     try {
       SpreadsheetApp.getUi().alert(
         "匯入完成！\n" +
         "・已匯入活動室活動：" + res.importedEvents + " 項（共 " + res.importedSessions + " 節）至「活動室預約」\n" +
         "・保留戶外／其他場地活動：" + res.skippedNonRoom + " 項\n" +
+        "・已同步過（略過不重複）：" + res.skippedAlreadySynced + " 項"
+      );
+    } catch (uiErr) {}
+    return res;
+  } finally {
+    if (locked) {
+      try { lock.releaseLock(); } catch (e) {}
+    }
+  }
+}
+
+function importAllExistingBoardEvents() {
+  var lock = LockService.getScriptLock();
+  var locked = false;
+  try {
+    if (typeof lock.tryLock === "function") {
+      if (!lock.tryLock(15000)) return { ok: false, message: "系統正忙，請稍後再試" };
+      locked = true;
+    } else {
+      lock.waitLock(15000);
+      locked = true;
+    }
+    var ss = SpreadsheetApp.getActiveSpreadsheet();
+    var res = importExistingBoardRoomEventsInternal_(ss, true);
+    try {
+      SpreadsheetApp.getUi().alert(
+        "全部活動匯入完成！\n" +
+        "・已匯入活動（室內＋戶外）：" + res.importedEvents + " 項（共 " + res.importedSessions + " 節）至「活動室預約」\n" +
         "・已同步過（略過不重複）：" + res.skippedAlreadySynced + " 項"
       );
     } catch (uiErr) {}
@@ -1194,15 +1234,13 @@ function doPost(e) {
         var sMin = parseMinutes_(st);
         var eMin = parseMinutes_(et);
         if (!room || !date || sMin === null || eMin === null || eMin <= sMin) {
-          return jsonResponse_({ ok: false, code: "INVALID_INPUT", message: "第 " + (i + 1) + " 節時間或活動室格式不正確。" });
+          return jsonResponse_({ ok: false, code: "INVALID_INPUT", message: "第 " + (i + 1) + " 節時間或活動地點格式不正確。" });
         }
-        if (settings.rooms.indexOf(room) === -1) {
-          return jsonResponse_({ ok: false, code: "INVALID_INPUT", message: "無效活動室：" + room });
-        }
-        normalized.push({ room: room, date: date, startTime: st, endTime: et, note: sanitizeText_(s.note) });
+        normalized.push({ room: sanitizeText_(room), date: date, startTime: st, endTime: et, note: sanitizeText_(s.note) });
       }
 
       for (var a = 0; a < normalized.length; a++) {
+        if (settings.rooms.indexOf(normalized[a].room) === -1) continue;
         for (var b = a + 1; b < normalized.length; b++) {
           if (normalized[a].room === normalized[b].room && normalized[a].date === normalized[b].date &&
               hasOverlap_(normalized[a].startTime, normalized[a].endTime, normalized[b].startTime, normalized[b].endTime)) {
@@ -1211,7 +1249,7 @@ function doPost(e) {
         }
       }
 
-      var conflicts = findServerConflicts_(normalized, existing, []);
+      var conflicts = findServerConflicts_(normalized, existing, [], settings.rooms);
       if (conflicts.length) {
         var first = conflicts[0];
         return jsonResponse_({
@@ -1310,7 +1348,7 @@ function doPost(e) {
         return jsonResponse_({ ok: false, code: "INVALID_INPUT", message: "請確認活動名稱、同事及有效時段。" });
       }
 
-      var uConflicts = findServerConflicts_([{ room: uRoom, date: uDate, startTime: uStart, endTime: uEnd }], existing, [targetId]);
+      var uConflicts = findServerConflicts_([{ room: uRoom, date: uDate, startTime: uStart, endTime: uEnd }], existing, [targetId], settings.rooms);
       if (uConflicts.length) {
         var c0 = uConflicts[0];
         return jsonResponse_({
@@ -1464,7 +1502,7 @@ function doPost(e) {
     }
 
     if (action === "importBoardEvents") {
-      var impRes = importExistingBoardRoomEventsInternal_(ss);
+      var impRes = importExistingBoardRoomEventsInternal_(ss, true);
       return jsonResponse_({
         ok: true,
         importedEvents: impRes.importedEvents,

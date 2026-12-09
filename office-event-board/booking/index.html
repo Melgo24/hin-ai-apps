@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="robots" content="noindex, nofollow" />
   <meta name="referrer" content="no-referrer" />
-  <title>青發街簡約公屋・活動室預約系統</title>
-  <link rel="stylesheet" href="./booking.css?v=5" />
+  <title>青發街簡約公屋・活動管理及場地預約系統</title>
+  <link rel="stylesheet" href="./booking.css?v=7" />
 </head>
 <body>
   <div class="app-shell">
@@ -15,7 +15,7 @@
       <div class="brand-area">
         <div class="brand-icon" aria-hidden="true">🏢</div>
         <div>
-          <h1 id="appTitle">青發街簡約公屋・活動室預約系統</h1>
+          <h1 id="appTitle">青發街簡約公屋・活動管理及場地預約系統</h1>
           <div class="brand-sub">
             <span id="modeBadge" class="mode-badge is-demo">示範模式（本機試用）</span>
             <span id="syncStatusText" class="sync-status">所有資料同步至活動看板總表</span>
@@ -24,12 +24,13 @@
       </div>
 
       <div class="topbar-actions">
-        <button id="btnNewBooking" class="btn btn-primary" type="button">＋ 申請借用活動室</button>
+        <button id="btnNewBooking" class="btn btn-primary" type="button">＋ 新增活動 / 借活動室</button>
         <button id="btnScanPosters" class="btn btn-ghost is-hidden" type="button" title="立即掃描海報資料夾並同步海報連結至總表">🔍 掃描海報</button>
         <button id="btnLockSession" class="btn btn-ghost is-hidden" type="button" title="登出並鎖定本頁（共用電腦離座用）">🔒 鎖定</button>
         <button id="btnRefresh" class="btn btn-ghost" type="button" title="重新載入預約">↻ 刷新</button>
         <button id="btnSettings" class="btn btn-ghost" type="button" title="連接 Google Sheet 與設定">⚙️ 總表設定</button>
-        <a id="linkDashboard" class="btn btn-ghost" href="../" target="_blank" rel="noopener noreferrer">📺 活動看板</a>
+        <a id="linkDashboard" class="btn btn-ghost" href="../" target="_blank" rel="noopener noreferrer" title="開啟街坊及電視公眾活動看板">📺 活動看板</a>
+        <a id="linkPortal" class="btn btn-ghost" href="../../" rel="noopener noreferrer" title="返回全部辦公室工具總入口">🏠 工具總入口</a>
       </div>
     </header>
 
@@ -73,9 +74,9 @@
     <section class="toolbar">
       <div class="view-tabs" role="tablist" aria-label="檢視模式">
         <button id="tabWeek" class="tab-btn is-active" type="button" role="tab">📅 週曆時間表</button>
-        <button id="tabMonth" class="tab-btn" type="button" role="tab">🗓️ 月曆總覽</button>
-        <button id="tabList" class="tab-btn" type="button" role="tab">📋 預約清單</button>
-        <button id="tabStats" class="tab-btn" type="button" role="tab">📊 月度統計</button>
+        <button id="tabMonth" class="tab-btn" type="button" role="tab">🗓️ 月曆活動總覽</button>
+        <button id="tabList" class="tab-btn" type="button" role="tab">📋 全部活動清單</button>
+        <button id="tabStats" class="tab-btn" type="button" role="tab">📊 月度統計報表</button>
       </div>
 
       <div class="toolbar-right">
@@ -127,8 +128,12 @@
         </div>
         <aside class="day-detail-panel">
           <div class="day-detail-head">
-            <h2 id="selectedDayTitle">當日借用情況</h2>
-            <button id="btnQuickBookDay" class="btn btn-sm btn-primary" type="button">＋ 預約呢日</button>
+            <h2 id="selectedDayTitle">本月全部活動</h2>
+            <button id="btnQuickBookDay" class="btn btn-sm btn-primary" type="button">＋ 新增活動</button>
+          </div>
+          <div class="month-panel-tabs" role="tablist" aria-label="月曆清單切換">
+            <button id="btnMonthPanelAll" class="month-panel-tab is-active" type="button">🗓️ 本月全部活動</button>
+            <button id="btnMonthPanelDay" class="month-panel-tab" type="button">📅 單日詳情</button>
           </div>
           <div id="selectedDayList" class="day-detail-list"></div>
         </aside>
@@ -355,8 +360,8 @@
   <!-- Toast notification -->
   <div id="toast" class="toast is-hidden" role="status" aria-live="polite"></div>
 
-  <script src="./config.js?v=6"></script>
-  <script src="./booking-logic.js?v=6"></script>
-  <script src="./booking-app.js?v=6"></script>
+  <script src="./config.js?v=7"></script>
+  <script src="./booking-logic.js?v=7"></script>
+  <script src="./booking-app.js?v=7"></script>
 </body>
 </html>

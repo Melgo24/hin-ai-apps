@@ -752,6 +752,55 @@ body {
 
 .badge-room-a { background: var(--room-a-bg); color: #1d4ed8; }
 .badge-room-b { background: var(--room-b-bg); color: #047857; }
+.badge-room-other { background: #fef3c7; color: #92400e; }
+.dot-other { background: #d97706; }
+
+.booking-chip.is-room-other {
+  border-left-color: #d97706;
+  background: #fffbeb;
+}
+
+.progress-fill.is-room-other {
+  background: #d97706;
+}
+
+.month-mini-tag.is-room-other {
+  background: #fef3c7;
+  color: #92400e;
+}
+
+.list-card.is-room-other {
+  border-left-color: #d97706;
+}
+
+.month-panel-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+
+.month-panel-tab {
+  border: 1px solid var(--border);
+  background: var(--surface-soft);
+  color: var(--text-sub);
+  border-radius: 9px;
+  padding: 6px 8px;
+  font-size: 0.82rem;
+  font-weight: 700;
+  cursor: pointer;
+  font-family: inherit;
+}
+
+.month-panel-tab.is-active {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: #ffffff;
+}
+
+.session-custom-venue {
+  grid-column: 1 / -1;
+}
 .badge-board { background: #e0f2fe; color: #0369a1; }
 .badge-internal { background: #f1f5f9; color: #475569; }
 .badge-cancelled { background: #fee2e2; color: #b91c1c; }
