@@ -961,6 +961,19 @@
 
     const locked = Boolean(isLiveMode() && state.isLocked);
     $("pinGateBanner").classList.toggle("is-hidden", !locked);
+    $("mainToolbar").classList.toggle("is-hidden", locked);
+    // Security: when locked behind Team PIN, hide ALL backend controls (including Settings & Create)
+    $("btnNewBooking").classList.toggle("is-hidden", locked);
+    $("btnSettings").classList.toggle("is-hidden", locked);
+    $("btnRefresh").classList.toggle("is-hidden", locked);
+    if (locked) {
+      $("btnScanPosters").classList.add("is-hidden");
+      $("btnLockSession").classList.add("is-hidden");
+      $("settingsModal").classList.add("is-hidden");
+      $("bookingModal").classList.add("is-hidden");
+      $("detailModal").classList.add("is-hidden");
+      $("previewModal").classList.add("is-hidden");
+    }
     $("weekView").classList.toggle("is-hidden", locked || state.view !== "week");
     $("monthView").classList.toggle("is-hidden", locked || state.view !== "month");
     $("listView").classList.toggle("is-hidden", locked || state.view !== "list");
@@ -1145,6 +1158,10 @@
   }
 
   function openBookingModal(opts) {
+    if (isLiveMode() && state.isLocked) {
+      showToast("🔒 請先輸入團隊存取碼解鎖後再新增或編輯活動");
+      return;
+    }
     const o = opts || {};
     const editBooking = o.booking || null;
     const isEdit = Boolean(editBooking);
@@ -1606,6 +1623,10 @@
   }
 
   function openSettingsModal() {
+    if (isLiveMode() && state.isLocked) {
+      showToast("🔒 請先輸入團隊存取碼解鎖後再進入總表設定");
+      return;
+    }
     $("sApiUrl").value = state.settings.apiUrl || "";
     $("sRoom1").value = state.settings.rooms[0] || "東華服務站(3座地下)";
     $("sRoom2").value = state.settings.rooms[1] || "東華三院社區中心(3座地下)";
@@ -1785,6 +1806,16 @@
       showToast("🔒 已清除本頁密碼並鎖定日程");
     });
     $("pinGateForm").addEventListener("submit", handleUnlockPin);
+    $("btnDisconnectLocked").addEventListener("click", async () => {
+      if (!window.confirm("確定中斷此瀏覽器嘅公司總表連線並切換回示範模式？（不會刪除 Google Sheet 內任何資料）")) return;
+      state.settings.apiUrl = "";
+      state.isLocked = false;
+      state.pinRequired = false;
+      setSessionPin("");
+      saveSettings();
+      await fetchLiveData();
+      showToast("已中斷此瀏覽器嘅總表連線，現已切回本機示範模式");
+    });
     $("btnDismissPosterBanner").addEventListener("click", () => $("posterSuccessBanner").classList.add("is-hidden"));
     $("btnRefresh").addEventListener("click", () => fetchLiveData());
     $("btnSettings").addEventListener("click", openSettingsModal);

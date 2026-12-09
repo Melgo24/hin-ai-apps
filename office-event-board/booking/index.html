@@ -6,7 +6,7 @@
   <meta name="robots" content="noindex, nofollow" />
   <meta name="referrer" content="no-referrer" />
   <title>青發街簡約公屋・活動管理及場地預約系統</title>
-  <link rel="stylesheet" href="./booking.css?v=8" />
+  <link rel="stylesheet" href="./booking.css?v=9" />
 </head>
 <body>
   <div class="app-shell">
@@ -30,7 +30,7 @@
         <button id="btnRefresh" class="btn btn-ghost" type="button" title="重新載入預約">↻ 刷新</button>
         <button id="btnSettings" class="btn btn-ghost" type="button" title="連接 Google Sheet 與設定">⚙️ 總表設定</button>
         <a id="linkDashboard" class="btn btn-ghost" href="../" target="_blank" rel="noopener noreferrer" title="開啟街坊及電視公眾活動看板">📺 活動看板</a>
-        <a id="linkPortal" class="btn btn-ghost" href="../../" rel="noopener noreferrer" title="返回全部辦公室工具總入口">🏠 工具總入口</a>
+        <a id="linkPortal" class="btn btn-ghost" href="../portal.html" rel="noopener noreferrer" title="返回青發街活動系統入口">🏠 系統入口</a>
       </div>
     </header>
 
@@ -44,6 +44,9 @@
         <button id="btnUnlockPin" class="btn btn-primary" type="submit">🔓 解鎖查看日程</button>
       </form>
       <div id="pinGateError" class="form-error is-hidden" style="margin-top:8px;"></div>
+      <div class="pin-gate-foot">
+        <button id="btnDisconnectLocked" class="btn-link-subtle" type="button">🔄 中斷此瀏覽器嘅總表連線（切換回示範模式）</button>
+      </div>
     </section>
 
     <!-- Poster Folder Created Success Banner -->
@@ -71,7 +74,7 @@
     </section>
 
     <!-- Toolbar: Room legend + View Switcher + Date Nav -->
-    <section class="toolbar">
+    <section id="mainToolbar" class="toolbar">
       <div class="view-tabs" role="tablist" aria-label="檢視模式">
         <button id="tabWeek" class="tab-btn is-active" type="button" role="tab">📅 週曆時間表</button>
         <button id="tabMonth" class="tab-btn" type="button" role="tab">🗓️ 月曆活動總覽</button>
@@ -360,8 +363,8 @@
   <!-- Toast notification -->
   <div id="toast" class="toast is-hidden" role="status" aria-live="polite"></div>
 
-  <script src="./config.js?v=8"></script>
-  <script src="./booking-logic.js?v=8"></script>
-  <script src="./booking-app.js?v=8"></script>
+  <script src="./config.js?v=9"></script>
+  <script src="./booking-logic.js?v=9"></script>
+  <script src="./booking-app.js?v=9"></script>
 </body>
 </html>
