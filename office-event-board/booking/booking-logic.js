@@ -538,6 +538,54 @@
     return "\uFEFF" + lines.join("\r\n");
   }
 
+  function groupBookingsByActivity(bookings) {
+    const list = Array.isArray(bookings) ? bookings : [];
+    const map = new Map();
+
+    for (const b of list) {
+      if (!b) continue;
+      const active = isActiveBooking(b);
+      const baseKey = String(b.groupId || b.id || `${b.title}_${b.date}_${b.startTime}`).trim();
+      const key = `${baseKey}::${active ? "1" : "0"}`;
+      if (!map.has(key)) map.set(key, []);
+      map.get(key).push(b);
+    }
+
+    const groups = [];
+    for (const [key, items] of map.entries()) {
+      items.sort((a, b) => {
+        const dCmp = String(a.date || "").localeCompare(String(b.date || ""));
+        return dCmp !== 0 ? dCmp : String(a.startTime || "").localeCompare(String(b.startTime || ""));
+      });
+      const lead = items[0];
+      const rooms = Array.from(new Set(items.map((x) => String(x.room || "").trim()).filter(Boolean)));
+      const posterUrl = (items.find((x) => x.posterUrl) || {}).posterUrl || "";
+      const regUrl = (items.find((x) => x.regUrl) || {}).regUrl || "";
+      const capacity = (items.find((x) => String(x.capacity || "").trim() !== "") || {}).capacity || "";
+      const registered = (items.find((x) => String(x.registered || "").trim() !== "") || {}).registered || "";
+
+      groups.push({
+        key,
+        groupId: lead.groupId || lead.id,
+        lead,
+        sessions: items,
+        rooms,
+        posterUrl,
+        regUrl,
+        capacity,
+        registered,
+        active: isActiveBooking(lead)
+      });
+    }
+
+    groups.sort((a, b) => {
+      const dCmp = String(a.lead.date || "").localeCompare(String(b.lead.date || ""));
+      if (dCmp !== 0) return dCmp;
+      return String(a.lead.startTime || "").localeCompare(String(b.lead.startTime || ""));
+    });
+    return groups;
+  }
+
   return {
     DASHBOARD_HEADERS,
     parseMinutes,
@@ -556,6 +604,7 @@
     isSafeHttpUrl,
     mergeTimeOptions,
     groupBookingsForDashboard,
+    groupBookingsByActivity,
     computeMonthlyStats,
     buildMonthlyStatsCsv
   };
