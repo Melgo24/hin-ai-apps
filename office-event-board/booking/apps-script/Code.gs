@@ -39,6 +39,7 @@ function onOpen() {
       .addItem("2. 立即同步至活動看板分頁", "syncDashboardSheet")
       .addItem("3. 立即掃描海報資料夾並更新連結", "scanPosterFolders")
       .addItem("4. 啟用每 5 分鐘自動偵測海報", "installPosterScanTrigger")
+      .addItem("5. 匯入「活動列表」現有活動室活動至預約表", "importExistingBoardRoomEvents")
       .addToUi();
   } catch (err) {
     // Non-UI execution context
@@ -783,6 +784,273 @@ function scanPosterFolders() {
   }
 }
 
+function normalizeRoomKey_(s) {
+  return String(s || "")
+    .replace(/（/g, "(")
+    .replace(/）/g, ")")
+    .replace(/\s+/g, "")
+    .trim();
+}
+
+function matchConfiguredRoom_(locationRaw, rooms) {
+  var raw = String(locationRaw || "").trim();
+  if (!raw) return null;
+  var normLoc = normalizeRoomKey_(raw);
+  for (var i = 0; i < rooms.length; i++) {
+    var roomName = String(rooms[i] || "").trim();
+    if (!roomName) continue;
+    var normRoom = normalizeRoomKey_(roomName);
+    if (normRoom && normLoc.indexOf(normRoom) !== -1) {
+      var extra = raw
+        .replace(/（/g, "(")
+        .replace(/）/g, ")")
+        .replace(roomName.replace(/（/g, "(").replace(/）/g, ")"), "")
+        .trim();
+      return { room: roomName, extraLocationNote: extra };
+    }
+  }
+  return null;
+}
+
+function extractTimeRange_(text) {
+  var s = String(text || "");
+  var m = s.match(/(\d{1,2})\s*[:：]\s*(\d{2})\s*[-–—~～至到]\s*(\d{1,2})\s*[:：]\s*(\d{2})/);
+  if (!m) return null;
+  return {
+    startTime: pad2_(parseInt(m[1], 10)) + ":" + m[2],
+    endTime: pad2_(parseInt(m[3], 10)) + ":" + m[4],
+    fullMatch: m[0]
+  };
+}
+
+function extractIsoDates_(text) {
+  var s = String(text || "");
+  var re = /(\d{4})\s*[\/\-]\s*(\d{1,2})\s*[\/\-]\s*(\d{1,2})/g;
+  var out = [];
+  var m;
+  while ((m = re.exec(s)) !== null) {
+    out.push(m[1] + "-" + pad2_(parseInt(m[2], 10)) + "-" + pad2_(parseInt(m[3], 10)));
+  }
+  return out;
+}
+
+function cleanLegacyNote_(text) {
+  return String(text || "")
+    .replace(/^[\s,，、:：\-–—(（]+/, "")
+    .replace(/[\s,，、:：\-–—)）]+$/, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function parseLegacyBoardSessions_(dateRaw, timeRaw, extraLocNote) {
+  var rawDateText = String(dateRaw || "").trim();
+  var rawTimeText = String(timeRaw || "").trim();
+  if (!rawDateText) return [];
+
+  var sharedTime = extractTimeRange_(rawTimeText);
+  var lines = rawDateText.split(/\r?\n/);
+  var sessions = [];
+  var lastDate = "";
+
+  for (var i = 0; i < lines.length; i++) {
+    var line = String(lines[i] || "").trim();
+    if (!line) continue;
+
+    var lineDates = extractIsoDates_(line);
+    var lineTime = extractTimeRange_(line);
+
+    if (lineDates.length > 0) {
+      lastDate = lineDates[lineDates.length - 1];
+      var t = lineTime || sharedTime || { startTime: "09:00", endTime: "18:00" };
+      var remainder = line.replace(/\d{4}\s*[\/\-]\s*\d{1,2}\s*[\/\-]\s*\d{1,2}/g, " ");
+      if (lineTime) remainder = remainder.replace(lineTime.fullMatch, " ");
+      var note = cleanLegacyNote_(remainder);
+      for (var d = 0; d < lineDates.length; d++) {
+        sessions.push({
+          date: lineDates[d],
+          startTime: t.startTime,
+          endTime: t.endTime,
+          note: note
+        });
+      }
+    } else if (lineTime && lastDate) {
+      var note2 = cleanLegacyNote_(line.replace(lineTime.fullMatch, " "));
+      sessions.push({
+        date: lastDate,
+        startTime: lineTime.startTime,
+        endTime: lineTime.endTime,
+        note: note2
+      });
+    } else if (sessions.length > 0) {
+      var cont = cleanLegacyNote_(line);
+      if (cont) {
+        var prev = sessions[sessions.length - 1];
+        prev.note = prev.note ? (prev.note + " " + cont) : cont;
+      }
+    }
+  }
+
+  if (extraLocNote) {
+    for (var s = 0; s < sessions.length; s++) {
+      sessions[s].note = sessions[s].note
+        ? (sessions[s].note + "（" + extraLocNote + "）")
+        : extraLocNote;
+    }
+  }
+
+  return sessions;
+}
+
+function importExistingBoardRoomEventsInternal_(ss) {
+  var tz = getTz_(ss);
+  var settings = readSettings_();
+  var boardSheet = getDashboardSheet_(ss);
+  var bookingSheet = ss.getSheetByName(SHEET_BOOKINGS);
+  if (!boardSheet || !bookingSheet) {
+    setupWorkbook();
+    boardSheet = getDashboardSheet_(ss);
+    bookingSheet = ss.getSheetByName(SHEET_BOOKINGS);
+  }
+
+  var lastRow = boardSheet.getLastRow();
+  if (lastRow <= 1) {
+    return { ok: true, importedEvents: 0, importedSessions: 0, skippedAlreadySynced: 0, skippedNonRoom: 0 };
+  }
+
+  ensureSheetColumns_(boardSheet, BOARD_SYNC_COL);
+  var readCols = Math.max(BOARD_SYNC_COL, boardSheet.getLastColumn());
+  var rawVals = boardSheet.getRange(2, 1, lastRow - 1, readCols).getValues();
+  var dispVals = (typeof boardSheet.getRange(2, 1, lastRow - 1, readCols).getDisplayValues === "function")
+    ? boardSheet.getRange(2, 1, lastRow - 1, readCols).getDisplayValues()
+    : rawVals;
+
+  var nowStamp = Utilities.formatDate(new Date(), tz, "yyyy-MM-dd HH:mm");
+  var newBookingRows = [];
+  var importedEvents = 0;
+  var importedSessions = 0;
+  var skippedAlreadySynced = 0;
+  var skippedNonRoom = 0;
+
+  for (var i = 0; i < rawVals.length; i++) {
+    var r = rawVals[i];
+    var dRow = dispVals[i] || r;
+    var rowNum = i + 2;
+    var title = sanitizeText_(dRow[0] || r[0]);
+    if (!title) continue;
+
+    var syncMarker = String(r[BOARD_SYNC_COL - 1] || "").trim();
+    if (syncMarker.indexOf(BOARD_SYNC_PREFIX) === 0) {
+      skippedAlreadySynced++;
+      continue;
+    }
+
+    var showFlag = String(dRow[10] || r[10] || "").trim().toLowerCase();
+    if (showFlag === "否" || showFlag === "false" || showFlag === "0" || showFlag === "hidden") {
+      skippedNonRoom++;
+      continue;
+    }
+
+    var roomMatch = matchConfiguredRoom_(dRow[3] || r[3], settings.rooms);
+    if (!roomMatch) {
+      skippedNonRoom++;
+      continue;
+    }
+
+    var dateText = (r[1] instanceof Date) ? formatDateCell_(r[1], dRow[1], tz) : String(dRow[1] || r[1] || "").trim();
+    var timeText = String(dRow[2] || r[2] || "").trim();
+    var parsedSessions = parseLegacyBoardSessions_(dateText, timeText, roomMatch.extraLocationNote);
+    if (!parsedSessions.length) {
+      skippedNonRoom++;
+      continue;
+    }
+
+    var category = sanitizeText_(dRow[4] || r[4]) || "社區活動";
+    var capacity = sanitizeNumericCell_(dRow[5] !== undefined && dRow[5] !== "" ? dRow[5] : r[5]);
+    var regCellRange = boardSheet.getRange(rowNum, 7);
+    var regFormula = (typeof regCellRange.getFormula === "function") ? regCellRange.getFormula() : "";
+    var regValue = regFormula || sanitizeNumericCell_(dRow[6] !== undefined && dRow[6] !== "" ? dRow[6] : r[6]);
+    var posterUrl = sanitizeSafeUrl_(dRow[7] || r[7]);
+    var regUrl = sanitizeSafeUrl_(dRow[8] || r[8]);
+    var summary = sanitizeText_(dRow[9] || r[9]);
+
+    var groupId = makeId_("GRP");
+    for (var s = 0; s < parsedSessions.length; s++) {
+      var sess = parsedSessions[s];
+      var bkId = makeId_("BK");
+      newBookingRows.push([
+        bkId,
+        groupId,
+        title,
+        sanitizeText_(roomMatch.room),
+        sess.date,
+        sess.startTime,
+        sess.endTime,
+        "原有活動(待填)",
+        category,
+        capacity,
+        s === 0 ? regValue : "",
+        posterUrl,
+        regUrl,
+        summary,
+        "是",
+        "已確認",
+        sanitizeText_(sess.note),
+        nowStamp,
+        ""
+      ]);
+      importedSessions++;
+    }
+
+    // Stamp original row with SYS:<groupId> so syncDashboardSheet replaces it cleanly with zero duplicates
+    boardSheet.getRange(rowNum, BOARD_SYNC_COL).setValue(BOARD_SYNC_PREFIX + groupId);
+    importedEvents++;
+  }
+
+  if (newBookingRows.length > 0) {
+    var startRow = bookingSheet.getLastRow() + 1;
+    bookingSheet.getRange(startRow, 1, newBookingRows.length, BOOKING_HEADERS.length).setValues(newBookingRows);
+    bookingSheet.getRange(startRow, 5, newBookingRows.length, 3).setNumberFormat("@");
+    syncDashboardSheet();
+  }
+
+  return {
+    ok: true,
+    importedEvents: importedEvents,
+    importedSessions: importedSessions,
+    skippedAlreadySynced: skippedAlreadySynced,
+    skippedNonRoom: skippedNonRoom
+  };
+}
+
+function importExistingBoardRoomEvents() {
+  var lock = LockService.getScriptLock();
+  var locked = false;
+  try {
+    if (typeof lock.tryLock === "function") {
+      if (!lock.tryLock(15000)) return { ok: false, message: "系統正忙，請稍後再試" };
+      locked = true;
+    } else {
+      lock.waitLock(15000);
+      locked = true;
+    }
+    var ss = SpreadsheetApp.getActiveSpreadsheet();
+    var res = importExistingBoardRoomEventsInternal_(ss);
+    try {
+      SpreadsheetApp.getUi().alert(
+        "匯入完成！\n" +
+        "・已匯入活動室活動：" + res.importedEvents + " 項（共 " + res.importedSessions + " 節）至「活動室預約」\n" +
+        "・保留戶外／其他場地活動：" + res.skippedNonRoom + " 項\n" +
+        "・已同步過（略過不重複）：" + res.skippedAlreadySynced + " 項"
+      );
+    } catch (uiErr) {}
+    return res;
+  } finally {
+    if (locked) {
+      try { lock.releaseLock(); } catch (e) {}
+    }
+  }
+}
+
 function stripInternalFields_(bookings) {
   return bookings.map(function (b) {
     return {
@@ -1193,6 +1461,17 @@ function doPost(e) {
     if (action === "sync") {
       syncDashboardSheet();
       return jsonResponse_({ ok: true, bookings: stripInternalFields_(readBookings_()) });
+    }
+
+    if (action === "importBoardEvents") {
+      var impRes = importExistingBoardRoomEventsInternal_(ss);
+      return jsonResponse_({
+        ok: true,
+        importedEvents: impRes.importedEvents,
+        importedSessions: impRes.importedSessions,
+        skippedNonRoom: impRes.skippedNonRoom,
+        bookings: stripInternalFields_(readBookings_())
+      });
     }
 
     return jsonResponse_({ ok: false, code: "UNKNOWN_ACTION", message: "不支援的操作類型：" + action });
