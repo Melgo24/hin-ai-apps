@@ -18,6 +18,7 @@
   - `chromecast-tv-dashboard/`：純 HTML5 / CSS3 / Vanilla ES6 JS + 零依賴 Node.js 區域網代理 (`server.js`)
   - `perspective-lab/`：React 18 + TypeScript 5 + Vite 6 + Lucide Icons + HTML5 Canvas + PWA
   - `tsing-fat-bus-widget/` & `tsing-fat-tv-player/`：Windows PowerShell 5.1 + 原生 .NET WPF / Win32 P/Invoke + VBScript 靜默啟動器
+  - `青發街_CTgoodjobs_招聘廣告工具_Colab版.ipynb`：Google Colab Python 3.10（`playwright`、`beautifulsoup4`、`openpyxl`、`qrcode[pil]`、`pillow`）＋ Google Drive 掛載
 - **常用運行、建置與測試指令**：
   - 活動看板及預約系統單元測試（27 項）：
     ```powershell
@@ -55,6 +56,7 @@ hin-ai-apps/
 ├── .nojekyll                     # 停用 GitHub Pages Jekyll，確保所有靜態資源正常載入
 ├── .gitignore                    # 排除 node_modules、dist、本機設定檔與暫存檔
 ├── Push_To_GitHub.bat            # 舊版一次性 GitHub 登入推送批次檔（含本機路徑技術債）
+├── 青發街_CTgoodjobs_招聘廣告工具_Colab版.ipynb  # Google Colab 招聘廣告自動化工具（分區篩選、A4 海報 PDF、Excel 搣走總表）
 ├── office-event-board/
 │   ├── PROJECT.md                # 【獨立指引】青發街簡約公屋活動資訊看板
 │   └── booking/
@@ -78,6 +80,7 @@ hin-ai-apps/
 | **透視與消失點練習室** | [perspective-lab/PROJECT.md](./perspective-lab/PROJECT.md) | `/perspective-lab/web/` | 尚未建立 |
 | **青發街巴士時間桌面小工具** | [tsing-fat-bus-widget/PROJECT.md](./tsing-fat-bus-widget/PROJECT.md) | Windows 雙擊 `啟動巴士小工具.vbs` | 43 項 PASS |
 | **青發街電視看板專用播放器** | [tsing-fat-tv-player/PROJECT.md](./tsing-fat-tv-player/PROJECT.md) | `/tsing-fat-tv-player/TsingFatTvPlayer.zip`（Windows 雙擊 `.vbs`） | 34 項 PASS |
+| **青發街 CTgoodjobs 招聘廣告工具（Colab 版）** | 單一筆記本（見 `青發街_CTgoodjobs_招聘廣告工具_Colab版.ipynb`） | Google Colab 執行（支援 Demo / 正式抓取 / 本機 HTML 匯入） | 內置 Demo 模式（無獨立單元測試） |
 
 ## 5. 資料結構與狀態管理 (Data & State)
 - **無集中式伺服器資料庫**：各專案完全解耦運作：
@@ -85,6 +88,7 @@ hin-ai-apps/
   - 私人電視台僅使用 `localStorage` 與本機記憶體 RSS 快取。
   - 透視練習室為純前端記憶體狀態（React `useState` / `useRef`）。
   - 兩個 Windows 桌面程式將設定儲存於本機 JSON（`settings.json` 或 `%LOCALAPPDATA%\TsingFatTvPlayer\config.json`）。
+  - Colab 招聘廣告工具將紀錄總表存於 Google Drive `MyDrive/青發街招聘廣告/招聘廣告紀錄總表.xlsx`。
 
 ## 6. 開發規範與已知限制 (Conventions & Gotchas)
 - **介面語言與命名**：所有面向用戶之 UI 文案及註釋以香港繁體中文為主；公開專案不得出現真實 Google ID、電郵、密碼或本機 Windows 絕對路徑。
@@ -97,11 +101,12 @@ hin-ai-apps/
   - `README.md` 尚未同步最新測試總數（104 項）及 `tsing-fat-tv-player/` 條目。
 
 ## 7. 變更日誌與待辦事項 (Changelog & Roadmap)
-- **最後掃描日期**：`2026-12-13`（對應 `main` 最新 commit：`118c79a`；現有自動化測試 **104 / 104 全部通過**）。
-- **近期重要里程碑**：完成全庫私隱安全強化（零 `FormApp`/PII、Team PIN 全鎖定讀寫與設定面板、辦公室專屬入口隔離）、活動看板 QR Code 下方可點擊按鈕、自動同步看板公開 CSV 連結至全體同事，以及 Windows 電視看板專用播放器（DPI 修正版）。
+- **最後掃描日期**：`2026-12-13`（已同步遠端 Colab commit `a219047` 與主力 Web/Desktop commit `118c79a`；現有自動化測試 **104 / 104 全部通過**）。
+- **近期重要里程碑**：完成全庫私隱安全強化（零 `FormApp`/PII、Team PIN 全鎖定讀寫與設定面板、辦公室專屬入口隔離）、活動看板 QR Code 下方可點擊按鈕、自動同步看板公開 CSV 連結至全體同事、Windows 電視看板專用播放器（DPI 修正版），以及 Google Colab 招聘廣告壁報自動生成工具。
 
 ### 待開發 / 進行中功能 (TODO)
 - [ ] 從公開儲存庫移除 `Push_To_GitHub.bat`，並清理 `chromecast-tv-dashboard/啟動電視看板.bat` 內之本機絕對路徑。
 - [ ] 完成並合併職員後台「💬 意見收集」功能（目前本機工作區有後端草稿，尚未完成前端 UI）。
-- [ ] 更新 `README.md` 以同步全部 6 個 App 與最新測試指令。
+- [ ] 更新 `README.md` 以同步全部應用程式與最新測試指令。
 - [ ] 修正 `perspective-lab` 的 PWA `manifest.json` 子路徑與 `sw.js` 離線快取實作。
+- [ ] 建議日後在 Colab 更新 `青發街_CTgoodjobs_招聘廣告工具_Colab版.ipynb` 後，推送前先執行「清除所有輸出」再儲存至公開儲存庫。
