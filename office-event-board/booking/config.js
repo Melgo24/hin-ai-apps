@@ -1,15 +1,18 @@
-// 青發街簡約公屋活動室預約系統預設設定
+// 活動室預約系統預設設定
 window.ROOM_BOOKING_CONFIG = {
-  // 系統標題
-  appTitle: "青發街簡約公屋・活動管理及場地預約系統",
+  // 公開／本機示範模式系統標題（假名）
+  appTitle: "示範中心・活動管理及場地預約系統",
+
+  // 連接 Google Sheet API Link 後顯示之內部系統標題
+  liveAppTitle: "發發發・內部活動管理及場地預約系統",
 
   // 預設 Google Apps Script Web App 網址（留空即以「示範模式」運作，亦可在右上角 ⚙️ 或網址 ?api= 設定）
   appsScriptUrl: "",
 
-  // 預設 2 間活動室名稱（連接 Google Sheet 後會自動讀取「設定」分頁嘅房名）
+  // 預設 2 間示範活動室名稱（連接 Google Sheet 並解鎖後會自動讀取「設定」分頁嘅真實房名）
   defaultRooms: [
-    "東華服務站(3座地下)",
-    "東華三院社區中心(3座地下)"
+    "示範活動室 A",
+    "示範活動室 B"
   ],
 
   // 預設活動分類（連接 Google Sheet 後會自動讀取「設定」分頁）

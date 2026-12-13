@@ -12,6 +12,7 @@
 var SHEET_BOOKINGS = "活動室預約";
 var SHEET_BOARD = "看板公開表";
 var SHEET_SETTINGS = "設定";
+var SHEET_FEEDBACK = "意見收集箱";
 
 var BOOKING_HEADERS = [
   "預約編號", "活動群組編號", "活動名稱", "活動室", "日期",
@@ -25,8 +26,14 @@ var BOARD_HEADERS = [
   "總名額", "已報名", "海報連結", "報名連結", "簡介", "顯示"
 ];
 
+var FEEDBACK_HEADERS = [
+  "編號", "提交時間", "提交同事", "類別", "意見內容", "狀態", "跟進備註"
+];
+
 var DEFAULT_ROOMS = ["東華服務站(3座地下)", "東華三院社區中心(3座地下)"];
 var DEFAULT_CATEGORIES = ["社區活動", "工作坊", "健康生活", "講座", "節日活動", "內部會議", "其他"];
+var DEFAULT_BOARD_TITLE = "青發街簡約公屋活動公佈欄";
+var DEFAULT_BUS_STOP_NAME = "青發街簡約公屋總站";
 var BOARD_SYNC_COL = 12; // Column L: trailing sync marker ignored by Event Dashboard CSV parser
 var BOARD_SYNC_HEADER = "系統同步編號";
 var BOARD_SYNC_PREFIX = "SYS:";
@@ -143,25 +150,44 @@ function setupWorkbook() {
       ["團隊存取碼（強烈建議填寫）", "", "填入密碼後，同事打開預約頁及修改／預約皆須先驗證此碼，防止外人查閱內部日程"],
       ["海報主資料夾（貼上 Drive 連結或 ID，留空停用）", "", "只放公開宣傳海報，切勿放街坊報名表單；主資料夾請設為「受限制」，只加授權職員電郵"],
       ["活動看板公開 CSV 連結（貼上看板公開表 CSV）", "", "填寫後所有同事於預約系統按「📺 活動看板」會自動連去正式看板，不再顯示示範版"],
+      ["活動看板密碼（留空則與團隊存取碼相同）", "", "填寫後看板會驗證此碼；留空則自動共用上方團隊存取碼"],
+      ["活動看板真實標題", DEFAULT_BOARD_TITLE, "解鎖後於公眾／電視活動看板顯示之標題"],
+      ["實時巴士站顯示名稱", DEFAULT_BUS_STOP_NAME, "解鎖後於活動看板實時巴士專區顯示之站名"],
+      ["看板即時狀態文字", "", "例如：會議進行中，如有查詢請稍候（可於預約系統「📢 看板狀態」即時修改）"],
+      ["看板即時狀態樣式", "busy", "可選：busy（橙）/ alert（紅）/ open（綠）/ info（藍）"],
+      ["看板即時狀態更新時間", "", "系統自動紀錄最後更新狀態時間"],
       ["使用提示", "請確保本試算表共用權限為「受限制」，只將第 1 個活動看板分頁「發佈到網絡 (CSV)」！", "已報名人數請於活動室預約第 K 欄填純數字公式（如 =COUNTA(...) 或 =IMPORTRANGE(...)）"]
     ];
     settingsSheet.getRange(1, 1, defaultRows.length, 3).setValues(defaultRows);
     styleHeaderRow_(settingsSheet, 3, "#334155");
     settingsSheet.setFrozenRows(1);
-    settingsSheet.setColumnWidth(1, 220);
+    settingsSheet.setColumnWidth(1, 240);
     settingsSheet.setColumnWidth(2, 340);
     settingsSheet.setColumnWidth(3, 420);
     try {
       settingsSheet.getRange(4, 2).setNumberFormat("@");
+      settingsSheet.getRange(7, 2).setNumberFormat("@");
     } catch (e) {}
   } else {
     var existingSettingKeys = settingsSheet.getRange(1, 1, settingsSheet.getLastRow(), 1).getValues();
     var hasPosterSetting = false;
     var hasBoardCsvSetting = false;
+    var hasBoardPinSetting = false;
+    var hasBoardTitleSetting = false;
+    var hasBusStopSetting = false;
+    var hasStatusTextSetting = false;
+    var hasStatusToneSetting = false;
+    var hasStatusTimeSetting = false;
     for (var sk = 0; sk < existingSettingKeys.length; sk++) {
       var kTxt = String(existingSettingKeys[sk][0] || "");
       if (kTxt.indexOf("海報主資料夾") !== -1) hasPosterSetting = true;
       if (kTxt.indexOf("活動看板公開 CSV") !== -1 || kTxt.indexOf("看板 CSV") !== -1) hasBoardCsvSetting = true;
+      if (kTxt.indexOf("活動看板密碼") !== -1) hasBoardPinSetting = true;
+      if (kTxt.indexOf("活動看板真實標題") !== -1) hasBoardTitleSetting = true;
+      if (kTxt.indexOf("實時巴士站顯示名稱") !== -1) hasBusStopSetting = true;
+      if (kTxt.indexOf("看板即時狀態文字") !== -1) hasStatusTextSetting = true;
+      if (kTxt.indexOf("看板即時狀態樣式") !== -1) hasStatusToneSetting = true;
+      if (kTxt.indexOf("看板即時狀態更新時間") !== -1) hasStatusTimeSetting = true;
     }
     if (!hasPosterSetting) {
       settingsSheet.appendRow([
@@ -177,11 +203,136 @@ function setupWorkbook() {
         "填寫後所有同事於預約系統按「📺 活動看板」會自動連去正式看板，不再顯示示範版"
       ]);
     }
+    if (!hasBoardPinSetting) {
+      settingsSheet.appendRow([
+        "活動看板密碼（留空則與團隊存取碼相同）",
+        "",
+        "填寫後看板會驗證此碼；留空則自動共用上方團隊存取碼"
+      ]);
+    }
+    if (!hasBoardTitleSetting) {
+      settingsSheet.appendRow([
+        "活動看板真實標題",
+        DEFAULT_BOARD_TITLE,
+        "解鎖後於公眾／電視活動看板顯示之標題"
+      ]);
+    }
+    if (!hasBusStopSetting) {
+      settingsSheet.appendRow([
+        "實時巴士站顯示名稱",
+        DEFAULT_BUS_STOP_NAME,
+        "解鎖後於活動看板實時巴士專區顯示之站名"
+      ]);
+    }
+    if (!hasStatusTextSetting) {
+      settingsSheet.appendRow([
+        "看板即時狀態文字",
+        "",
+        "例如：會議進行中，如有查詢請稍候（可於預約系統「📢 看板狀態」即時修改）"
+      ]);
+    }
+    if (!hasStatusToneSetting) {
+      settingsSheet.appendRow([
+        "看板即時狀態樣式",
+        "busy",
+        "可選：busy（橙）/ alert（紅）/ open（綠）/ info（藍）"
+      ]);
+    }
+    if (!hasStatusTimeSetting) {
+      settingsSheet.appendRow([
+        "看板即時狀態更新時間",
+        "",
+        "系統自動紀錄最後更新狀態時間"
+      ]);
+    }
   }
+
+  // 4. 意見收集箱
+  ensureFeedbackSheet_(ss);
 
   installPosterScanTrigger();
   syncDashboardSheet();
   return { ok: true };
+}
+
+function ensureFeedbackSheet_(ss) {
+  var fbSheet = ss.getSheetByName(SHEET_FEEDBACK);
+  if (!fbSheet) {
+    fbSheet = ss.insertSheet(SHEET_FEEDBACK);
+  }
+  ensureSheetColumns_(fbSheet, FEEDBACK_HEADERS.length);
+  if (fbSheet.getLastRow() === 0) {
+    fbSheet.getRange(1, 1, 1, FEEDBACK_HEADERS.length).setValues([FEEDBACK_HEADERS]);
+    styleHeaderRow_(fbSheet, FEEDBACK_HEADERS.length, "#0F766E");
+    fbSheet.setFrozenRows(1);
+    fbSheet.setColumnWidth(1, 145);
+    fbSheet.setColumnWidth(2, 150);
+    fbSheet.setColumnWidth(3, 110);
+    fbSheet.setColumnWidth(4, 115);
+    fbSheet.setColumnWidth(5, 380);
+    fbSheet.setColumnWidth(6, 95);
+    fbSheet.setColumnWidth(7, 220);
+  }
+  return fbSheet;
+}
+
+function readFeedback_(ss) {
+  var sh = ss.getSheetByName(SHEET_FEEDBACK);
+  if (!sh || sh.getLastRow() < 2) return [];
+  ensureSheetColumns_(sh, FEEDBACK_HEADERS.length);
+  var tz = getTz_(ss);
+  var numRows = sh.getLastRow() - 1;
+  var range = sh.getRange(2, 1, numRows, FEEDBACK_HEADERS.length);
+  var vals = range.getValues();
+  var dispVals = (typeof range.getDisplayValues === "function") ? range.getDisplayValues() : vals;
+  var list = [];
+  for (var i = vals.length - 1; i >= 0; i--) {
+    var r = vals[i];
+    var d = dispVals[i] || r;
+    var content = String(d[4] != null && d[4] !== "" ? d[4] : (r[4] || "")).trim();
+    var staff = String(d[2] != null && d[2] !== "" ? d[2] : (r[2] || "")).trim();
+    if (!content && !staff) continue;
+    var createdAt = (r[1] instanceof Date)
+      ? Utilities.formatDate(r[1], tz, "yyyy-MM-dd HH:mm:ss")
+      : String(d[1] || r[1] || "").trim();
+    list.push({
+      id: String(d[0] || r[0] || ("FB-" + (i + 2))).trim(),
+      createdAt: createdAt,
+      staff: staff,
+      category: String(d[3] || r[3] || "其他").trim(),
+      content: content,
+      status: String(d[5] || r[5] || "待處理").trim(),
+      reply: String(d[6] || r[6] || "").trim()
+    });
+  }
+  return list;
+}
+
+function upsertSettingRow_(ss, matchKeywords, defaultLabel, value, defaultDesc) {
+  var setSheet = ss.getSheetByName(SHEET_SETTINGS);
+  if (!setSheet) {
+    setSheet = ss.insertSheet(SHEET_SETTINGS);
+  }
+  var lastS = setSheet.getLastRow();
+  var updatedRowIdx = -1;
+  if (lastS >= 2) {
+    var sKeys = setSheet.getRange(1, 1, lastS, 1).getValues();
+    for (var si = 1; si < sKeys.length; si++) {
+      var skStr = String(sKeys[si][0] || "");
+      for (var ki = 0; ki < matchKeywords.length; ki++) {
+        if (skStr.indexOf(matchKeywords[ki]) !== -1) {
+          updatedRowIdx = si + 1;
+          break;
+        }
+      }
+      if (updatedRowIdx > 0) break;
+    }
+  }
+  if (updatedRowIdx > 0) {
+    setSheet.getRange(updatedRowIdx, 2).setValue(value);
+  } else {
+    setSheet.appendRow([defaultLabel, value, defaultDesc || ""]);
+  }
 }
 
 function styleHeaderRow_(sheet, colCount, bgHex) {
@@ -304,8 +455,14 @@ function readSettings_() {
       rooms: DEFAULT_ROOMS.slice(),
       categories: DEFAULT_CATEGORIES.slice(),
       pin: "",
+      boardPin: "",
       posterRootFolderId: "",
-      boardCsvUrl: ""
+      boardCsvUrl: "",
+      boardTitle: DEFAULT_BOARD_TITLE,
+      busStopName: DEFAULT_BUS_STOP_NAME,
+      boardStatusText: "",
+      boardStatusTone: "busy",
+      boardStatusUpdatedAt: ""
     };
   }
   var range = sh.getRange(1, 1, sh.getLastRow(), 2);
@@ -313,8 +470,14 @@ function readSettings_() {
   var rooms = DEFAULT_ROOMS.slice();
   var categories = DEFAULT_CATEGORIES.slice();
   var pin = "";
+  var boardPin = "";
   var posterRootFolderId = "";
   var boardCsvUrl = "";
+  var boardTitle = DEFAULT_BOARD_TITLE;
+  var busStopName = DEFAULT_BUS_STOP_NAME;
+  var boardStatusText = "";
+  var boardStatusTone = "busy";
+  var boardStatusUpdatedAt = "";
 
   for (var i = 1; i < vals.length; i++) {
     var key = String(vals[i][0] || "").trim();
@@ -325,15 +488,39 @@ function readSettings_() {
     } else if (key.indexOf("分類") !== -1 && v) {
       var parsedCats = v.split(/[,，、]+/).map(function (x) { return x.trim(); }).filter(Boolean);
       if (parsedCats.length) categories = parsedCats;
+    } else if (key.indexOf("活動看板密碼") !== -1) {
+      boardPin = v;
     } else if (key.indexOf("存取碼") !== -1) {
       pin = v;
     } else if (key.indexOf("海報主資料夾") !== -1 && v) {
       posterRootFolderId = extractDriveFolderId_(v);
     } else if ((key.indexOf("活動看板公開 CSV") !== -1 || key.indexOf("看板 CSV") !== -1) && v) {
       boardCsvUrl = normalizeBoardCsvSetting_(v);
+    } else if (key.indexOf("活動看板真實標題") !== -1 && v) {
+      boardTitle = v;
+    } else if (key.indexOf("實時巴士站顯示名稱") !== -1 && v) {
+      busStopName = v;
+    } else if (key.indexOf("看板即時狀態文字") !== -1) {
+      boardStatusText = v;
+    } else if (key.indexOf("看板即時狀態樣式") !== -1 && v) {
+      boardStatusTone = v;
+    } else if (key.indexOf("看板即時狀態更新時間") !== -1) {
+      boardStatusUpdatedAt = v;
     }
   }
-  return { rooms: rooms, categories: categories, pin: pin, posterRootFolderId: posterRootFolderId, boardCsvUrl: boardCsvUrl };
+  return {
+    rooms: rooms,
+    categories: categories,
+    pin: pin,
+    boardPin: boardPin,
+    posterRootFolderId: posterRootFolderId,
+    boardCsvUrl: boardCsvUrl,
+    boardTitle: boardTitle,
+    busStopName: busStopName,
+    boardStatusText: boardStatusText,
+    boardStatusTone: boardStatusTone,
+    boardStatusUpdatedAt: boardStatusUpdatedAt
+  };
 }
 
 function readBookings_() {
@@ -1207,6 +1394,33 @@ function doPost(e) {
     var action = String(req.action || "").trim().toLowerCase();
     var settings = readSettings_();
 
+    if (action === "boarddata") {
+      var requiredBoardPin = settings.boardPin || settings.pin;
+      if (requiredBoardPin && String(req.pin || "").trim() !== requiredBoardPin) {
+        return jsonResponse_({ ok: false, code: "UNAUTHORIZED", message: "活動看板存取碼不正確，請向職員確認。" });
+      }
+      var boardSheet = getDashboardSheet_(ss);
+      var boardRows = [];
+      if (boardSheet && boardSheet.getLastRow() >= 1) {
+        var bRange = boardSheet.getRange(1, 1, boardSheet.getLastRow(), BOARD_HEADERS.length);
+        boardRows = (typeof bRange.getDisplayValues === "function") ? bRange.getDisplayValues() : bRange.getValues();
+      }
+      return jsonResponse_({
+        ok: true,
+        locked: false,
+        config: {
+          boardTitle: settings.boardTitle || DEFAULT_BOARD_TITLE,
+          busStopName: settings.busStopName || DEFAULT_BUS_STOP_NAME,
+          boardStatus: {
+            text: settings.boardStatusText || "",
+            tone: settings.boardStatusTone || "busy",
+            updatedAt: settings.boardStatusUpdatedAt || ""
+          }
+        },
+        boardRows: boardRows
+      });
+    }
+
     if (settings.pin && String(req.pin || "").trim() !== settings.pin) {
       return jsonResponse_({ ok: false, code: "UNAUTHORIZED", message: "團隊存取碼不正確，請向管理員確認。" });
     }
@@ -1220,9 +1434,62 @@ function doPost(e) {
           categories: settings.categories,
           pinRequired: Boolean(settings.pin),
           posterDriveEnabled: Boolean(settings.posterRootFolderId),
-          boardCsvUrl: settings.boardCsvUrl || ""
+          boardCsvUrl: settings.boardCsvUrl || "",
+          boardTitle: settings.boardTitle || DEFAULT_BOARD_TITLE,
+          boardStatus: {
+            text: settings.boardStatusText || "",
+            tone: settings.boardStatusTone || "busy",
+            updatedAt: settings.boardStatusUpdatedAt || ""
+          }
         },
         bookings: stripInternalFields_(readBookings_())
+      });
+    }
+
+    if (action === "saveboardstatus") {
+      var statusText = sanitizeText_(req.text);
+      var rawTone = String(req.tone || "busy").trim().toLowerCase();
+      var allowedTones = ["busy", "alert", "open", "info"];
+      var statusTone = allowedTones.indexOf(rawTone) !== -1 ? rawTone : "busy";
+      var statusUpdatedAt = statusText ? Utilities.formatDate(new Date(), tz, "yyyy-MM-dd HH:mm") : "";
+
+      upsertSettingRow_(ss, ["看板即時狀態文字"], "看板即時狀態文字", statusText, "例如：會議進行中，如有查詢請稍候");
+      upsertSettingRow_(ss, ["看板即時狀態樣式"], "看板即時狀態樣式", statusTone, "可選：busy（橙）/ alert（紅）/ open（綠）/ info（藍）");
+      upsertSettingRow_(ss, ["看板即時狀態更新時間"], "看板即時狀態更新時間", statusUpdatedAt, "系統自動紀錄最後更新狀態時間");
+
+      return jsonResponse_({
+        ok: true,
+        boardStatus: {
+          text: statusText,
+          tone: statusTone,
+          updatedAt: statusUpdatedAt
+        }
+      });
+    }
+
+    if (action === "listfeedback") {
+      ensureFeedbackSheet_(ss);
+      return jsonResponse_({
+        ok: true,
+        feedback: readFeedback_(ss)
+      });
+    }
+
+    if (action === "submitfeedback") {
+      var fbStaff = sanitizeText_(req.staff);
+      var fbContent = sanitizeText_(req.content);
+      var fbCategory = sanitizeText_(req.category) || "其他";
+      if (!fbStaff || !fbContent) {
+        return jsonResponse_({ ok: false, code: "INVALID_INPUT", message: "請填寫留名及意見內容。" });
+      }
+      var fbSheet = ensureFeedbackSheet_(ss);
+      var fbId = makeId_("FB", tz);
+      var fbStamp = Utilities.formatDate(new Date(), tz, "yyyy-MM-dd HH:mm:ss");
+      fbSheet.appendRow([fbId, fbStamp, fbStaff, fbCategory, fbContent, "待處理", ""]);
+      return jsonResponse_({
+        ok: true,
+        id: fbId,
+        feedback: readFeedback_(ss)
       });
     }
 
@@ -1526,6 +1793,229 @@ function doPost(e) {
         posterFolderUrl: uPosterFolder,
         posterFolderCreated: uPosterFolderCreated,
         posterFolderWarning: uPosterFolderWarning,
+        bookings: stripInternalFields_(readBookings_())
+      });
+    }
+
+    if (action === "updategroup") {
+      var gTargetId = String(req.groupId || "").trim();
+      var gBookingId = String(req.bookingId || "").trim();
+      var groupRows = [];
+      for (var gi = 0; gi < existing.length; gi++) {
+        var exRow = existing[gi];
+        if (!isActiveStatus_(exRow.status)) continue;
+        if (gTargetId && exRow.groupId === gTargetId) {
+          groupRows.push(exRow);
+        } else if (!gTargetId && gBookingId && exRow.id === gBookingId) {
+          groupRows.push(exRow);
+        }
+      }
+      if (!groupRows.length && gBookingId) {
+        for (var gi2 = 0; gi2 < existing.length; gi2++) {
+          if (isActiveStatus_(existing[gi2].status) && existing[gi2].id === gBookingId) {
+            groupRows.push(existing[gi2]);
+            break;
+          }
+        }
+      }
+      if (!groupRows.length) {
+        return jsonResponse_({ ok: false, code: "NOT_FOUND", message: "找不到該系列活動紀錄。" });
+      }
+
+      var gp = req.payload || {};
+      var gTitle = sanitizeText_(gp.title);
+      var gStaff = sanitizeText_(gp.staff);
+      var gSessions = Array.isArray(gp.sessions) ? gp.sessions : [];
+      if (!gTitle || !gStaff || !gSessions.length) {
+        return jsonResponse_({ ok: false, code: "INVALID_INPUT", message: "請填寫活動名稱、負責同事及至少一個預約時段。" });
+      }
+
+      var gNormalized = [];
+      for (var gs = 0; gs < gSessions.length; gs++) {
+        var gsItem = gSessions[gs] || {};
+        var gsRoom = String(gsItem.room || gp.room || "").trim();
+        var gsDate = formatDateCell_(gsItem.date, gsItem.date, tz);
+        var gsSt = formatTimeCell_(gsItem.startTime, gsItem.startTime, tz);
+        var gsEt = formatTimeCell_(gsItem.endTime, gsItem.endTime, tz);
+        var gsSMin = parseMinutes_(gsSt);
+        var gsEMin = parseMinutes_(gsEt);
+        if (!gsRoom || !gsDate || gsSMin === null || gsEMin === null || gsEMin <= gsSMin) {
+          return jsonResponse_({ ok: false, code: "INVALID_INPUT", message: "第 " + (gs + 1) + " 節時間或活動地點格式不正確。" });
+        }
+        gNormalized.push({
+          id: String(gsItem.id || "").trim(),
+          room: sanitizeText_(gsRoom),
+          date: gsDate,
+          startTime: gsSt,
+          endTime: gsEt,
+          note: sanitizeText_(gsItem.note)
+        });
+      }
+
+      for (var ga = 0; ga < gNormalized.length; ga++) {
+        if (settings.rooms.indexOf(gNormalized[ga].room) === -1) continue;
+        for (var gb = ga + 1; gb < gNormalized.length; gb++) {
+          if (gNormalized[ga].room === gNormalized[gb].room && gNormalized[ga].date === gNormalized[gb].date &&
+              hasOverlap_(gNormalized[ga].startTime, gNormalized[ga].endTime, gNormalized[gb].startTime, gNormalized[gb].endTime)) {
+            return jsonResponse_({ ok: false, code: "CONFLICT", message: "提交嘅多個時段之間有時間重疊，請先修正。" });
+          }
+        }
+      }
+
+      var excludeGroupIds = groupRows.map(function (r) { return r.id; });
+      var gConflicts = findServerConflicts_(gNormalized, existing, excludeGroupIds, settings.rooms);
+      if (gConflicts.length) {
+        var gc0 = gConflicts[0];
+        return jsonResponse_({
+          ok: false,
+          code: "CONFLICT",
+          message: "撞期：" + gc0.room + " 於 " + gc0.date + " " + gc0.startTime + "-" + gc0.endTime + " 已被「" + gc0.title + "」（" + gc0.staff + "）預約。",
+          conflicts: gConflicts
+        });
+      }
+
+      var effectiveGroupId = groupRows[0].groupId || gTargetId || groupRows[0].id;
+      var gPublish = (gp.publishToBoard === true || gp.publishToBoard === "是") ? "是" : "否";
+      var gCategory = sanitizeText_(gp.category != null ? gp.category : groupRows[0].category);
+      var gCapacity = gp.capacity !== undefined ? sanitizeNumericCell_(gp.capacity) : sanitizeNumericCell_(groupRows[0].capacity);
+      var gPoster = gp.posterUrl !== undefined ? sanitizeSafeUrl_(gp.posterUrl) : sanitizeSafeUrl_(groupRows[0].posterUrl);
+      var gRegUrl = gp.regUrl !== undefined ? sanitizeSafeUrl_(gp.regUrl) : sanitizeSafeUrl_(groupRows[0].regUrl);
+      var gSummary = gp.summary !== undefined ? sanitizeText_(gp.summary) : sanitizeText_(groupRows[0].summary);
+
+      var groupById = {};
+      var formulaByRowId = {};
+      var preservedFormula = "";
+      var existingRegDisplayFallback = "";
+      var gPosterFolder = "";
+      for (var grIdx = 0; grIdx < groupRows.length; grIdx++) {
+        var gr = groupRows[grIdx];
+        groupById[gr.id] = gr;
+        if (!gPosterFolder && gr.posterFolderUrl) gPosterFolder = gr.posterFolderUrl;
+        var grRegRange = bookingSheet.getRange(gr.rowNumber, 11);
+        var grFormula = (typeof grRegRange.getFormula === "function") ? grRegRange.getFormula() : "";
+        if (grFormula && grFormula.indexOf("=") === 0) {
+          formulaByRowId[gr.id] = grFormula;
+          if (!preservedFormula) preservedFormula = grFormula;
+        }
+        if (existingRegDisplayFallback === "" && gr.registered !== "") {
+          existingRegDisplayFallback = gr.registered;
+        }
+      }
+
+      var gPosterFolderCreated = false;
+      var gPosterFolderWarning = "";
+      if (gPublish === "是" && !gPosterFolder && settings.posterRootFolderId) {
+        var gSortedDates = gNormalized.map(function (x) { return x.date; }).sort();
+        var gfRes = createEventPosterFolder_(settings.posterRootFolderId, gSortedDates[0], gTitle, gStaff);
+        if (gfRes.ok) {
+          gPosterFolder = gfRes.url;
+          gPosterFolderCreated = true;
+        } else if (gfRes.error) {
+          gPosterFolderWarning = gfRes.error;
+        }
+      }
+
+      var keptIds = {};
+      var formulaSurvived = false;
+      for (var ks = 0; ks < gNormalized.length; ks++) {
+        var kId = gNormalized[ks].id;
+        if (kId && groupById[kId]) {
+          keptIds[kId] = true;
+          if (formulaByRowId[kId]) formulaSurvived = true;
+        }
+      }
+
+      var shouldOverwriteGroupReg = Boolean(gp.registeredDirty) && !preservedFormula;
+      var manualRegVal = sanitizeNumericCell_(gp.registered);
+
+      for (var rmIdx = 0; rmIdx < groupRows.length; rmIdx++) {
+        var rmRow = groupRows[rmIdx];
+        if (!keptIds[rmRow.id]) {
+          bookingSheet.getRange(rmRow.rowNumber, 16).setValue("已取消");
+          bookingSheet.getRange(rmRow.rowNumber, 18).setValue(nowStamp);
+        }
+      }
+
+      var appendGroupRows = [];
+      for (var sIdx = 0; sIdx < gNormalized.length; sIdx++) {
+        var sessItem = gNormalized[sIdx];
+        var matchedRow = sessItem.id && groupById[sessItem.id] ? groupById[sessItem.id] : null;
+        var rowRegVal = "";
+        if (matchedRow && formulaByRowId[matchedRow.id]) {
+          rowRegVal = formulaByRowId[matchedRow.id];
+        } else if (!formulaSurvived && preservedFormula && sIdx === 0) {
+          rowRegVal = preservedFormula;
+        } else if (shouldOverwriteGroupReg) {
+          rowRegVal = manualRegVal;
+        } else if (matchedRow) {
+          rowRegVal = matchedRow.registered !== "" ? sanitizeNumericCell_(matchedRow.registered) : "";
+        } else if (sIdx === 0 && existingRegDisplayFallback !== "" && !preservedFormula) {
+          rowRegVal = sanitizeNumericCell_(existingRegDisplayFallback);
+        }
+
+        if (matchedRow) {
+          var updGroupRow = [
+            matchedRow.id,
+            effectiveGroupId,
+            gTitle,
+            sessItem.room,
+            sessItem.date,
+            sessItem.startTime,
+            sessItem.endTime,
+            gStaff,
+            gCategory,
+            gCapacity,
+            rowRegVal,
+            gPoster,
+            gRegUrl,
+            gSummary,
+            gPublish,
+            "已確認",
+            sessItem.note,
+            nowStamp,
+            gPosterFolder || matchedRow.posterFolderUrl || ""
+          ];
+          bookingSheet.getRange(matchedRow.rowNumber, 1, 1, BOOKING_HEADERS.length).setValues([updGroupRow]);
+          bookingSheet.getRange(matchedRow.rowNumber, 5, 1, 3).setNumberFormat("@");
+        } else {
+          var newBkId = makeId_("BK", tz) + "-" + (sIdx + 1);
+          appendGroupRows.push([
+            newBkId,
+            effectiveGroupId,
+            gTitle,
+            sessItem.room,
+            sessItem.date,
+            sessItem.startTime,
+            sessItem.endTime,
+            gStaff,
+            gCategory,
+            gCapacity,
+            rowRegVal,
+            gPoster,
+            gRegUrl,
+            gSummary,
+            gPublish,
+            "已確認",
+            sessItem.note,
+            nowStamp,
+            gPosterFolder
+          ]);
+        }
+      }
+
+      if (appendGroupRows.length > 0) {
+        var gStartRow = bookingSheet.getLastRow() + 1;
+        bookingSheet.getRange(gStartRow, 1, appendGroupRows.length, BOOKING_HEADERS.length).setValues(appendGroupRows);
+        bookingSheet.getRange(gStartRow, 5, appendGroupRows.length, 3).setNumberFormat("@");
+      }
+
+      syncDashboardSheet();
+      return jsonResponse_({
+        ok: true,
+        groupId: effectiveGroupId,
+        posterFolderUrl: gPosterFolder,
+        posterFolderCreated: gPosterFolderCreated,
+        posterFolderWarning: gPosterFolderWarning,
         bookings: stripInternalFields_(readBookings_())
       });
     }

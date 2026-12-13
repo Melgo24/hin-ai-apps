@@ -20,7 +20,7 @@
   - `tsing-fat-bus-widget/` & `tsing-fat-tv-player/`：Windows PowerShell 5.1 + 原生 .NET WPF / Win32 P/Invoke + VBScript 靜默啟動器
   - `青發街_CTgoodjobs_招聘廣告工具_Colab版.ipynb`：Google Colab Python 3.10（`playwright`、`beautifulsoup4`、`openpyxl`、`qrcode[pil]`、`pillow`）＋ Google Drive 掛載
 - **常用運行、建置與測試指令**：
-  - 活動看板及預約系統單元測試（27 項）：
+  - 活動看板及預約系統單元測試（29 項）：
     ```powershell
     node --test office-event-board/tests/*.mjs
     ```
@@ -75,7 +75,7 @@ hin-ai-apps/
 | 獨立專案 | 獨立交接文件 | 線上入口 / 執行方式 | 自動化測試 |
 |---|---|---|---|
 | **青發街簡約公屋活動資訊看板** | [office-event-board/PROJECT.md](./office-event-board/PROJECT.md) | `/office-event-board/`（唯讀電視／公眾版）及 `/office-event-board/portal.html` | 11 項 PASS |
-| **活動管理及場地預約系統** | [office-event-board/booking/PROJECT.md](./office-event-board/booking/PROJECT.md) | `/office-event-board/booking/`（Team PIN 保護職員後台） | 16 項 PASS |
+| **活動管理及場地預約系統** | [office-event-board/booking/PROJECT.md](./office-event-board/booking/PROJECT.md) | `/office-event-board/booking/`（Team PIN 保護職員後台） | 18 項 PASS |
 | **香港私人電視資訊看板** | [chromecast-tv-dashboard/PROJECT.md](./chromecast-tv-dashboard/PROJECT.md) | `/chromecast-tv-dashboard/` 或本機 `node server.js` | 尚未建立 |
 | **透視與消失點練習室** | [perspective-lab/PROJECT.md](./perspective-lab/PROJECT.md) | `/perspective-lab/web/` | 尚未建立 |
 | **青發街巴士時間桌面小工具** | [tsing-fat-bus-widget/PROJECT.md](./tsing-fat-bus-widget/PROJECT.md) | Windows 雙擊 `啟動巴士小工具.vbs` | 43 項 PASS |
@@ -101,12 +101,15 @@ hin-ai-apps/
   - `README.md` 尚未同步最新測試總數（104 項）及 `tsing-fat-tv-player/` 條目。
 
 ## 7. 變更日誌與待辦事項 (Changelog & Roadmap)
-- **最後掃描日期**：`2026-12-13`（已同步遠端 Colab commit `a219047` 與主力 Web/Desktop commit `118c79a`；現有自動化測試 **104 / 104 全部通過**）。
-- **近期重要里程碑**：完成全庫私隱安全強化（零 `FormApp`/PII、Team PIN 全鎖定讀寫與設定面板、辦公室專屬入口隔離）、活動看板 QR Code 下方可點擊按鈕、自動同步看板公開 CSV 連結至全體同事、Windows 電視看板專用播放器（DPI 修正版），以及 Google Colab 招聘廣告壁報自動生成工具。
+- **最後更新日期**：`2026-12-14`（`office-event-board` 升級至 `v11`；`office-event-board/tests/` **29 / 29 全部通過**，全庫自動化測試 **106 / 106**）。
+- **v11 近期重要里程碑（2026-12-14）**：
+  - `office-event-board/booking/`：API 連線版改名「發發發・內部活動管理及場地預約系統」、移除「系統入口」並於未解鎖前隱藏「活動看板」；公開示範模式假名化；月曆 2 行換行防溢出；週曆／月曆「今日」高對比橙色標示；系列活動一次過整組編輯（`updateGroup`）；新增「💬 意見收集箱」（留名存至 Google Sheet）及「📢 看板狀態」即時控制。
+  - `office-event-board/`：加入密碼保護閘門（支援電視記住密碼，解鎖後顯示「青發街簡約公屋活動公佈欄」與「青發街簡約公屋總站」）；示範模式假名化；刪除愛琴灣、天氣與 3×3 九日預報移至左欄巴士站下；頂部新增大字「中心即時狀態欄」；預設 20 秒輪播及同步、加大字體／QR Code 與三檔大小切換。
+- **過往里程碑（2026-12-13）**：完成全庫私隱安全強化（零 `FormApp`/PII、Team PIN 全鎖定讀寫與設定面板、辦公室專屬入口隔離）、活動看板 QR Code 下方可點擊按鈕、自動同步看板公開 CSV 連結至全體同事、Windows 電視看板專用播放器（DPI 修正版），以及 Google Colab 招聘廣告壁報自動生成工具。
 
 ### 待開發 / 進行中功能 (TODO)
 - [ ] 從公開儲存庫移除 `Push_To_GitHub.bat`，並清理 `chromecast-tv-dashboard/啟動電視看板.bat` 內之本機絕對路徑。
-- [ ] 完成並合併職員後台「💬 意見收集」功能（目前本機工作區有後端草稿，尚未完成前端 UI）。
+- [x] 完成並合併職員後台「💬 意見收集箱」功能（已於 `v11` 完成）。
 - [ ] 更新 `README.md` 以同步全部應用程式與最新測試指令。
 - [ ] 修正 `perspective-lab` 的 PWA `manifest.json` 子路徑與 `sw.js` 離線快取實作。
 - [ ] 建議日後在 Colab 更新 `青發街_CTgoodjobs_招聘廣告工具_Colab版.ipynb` 後，推送前先執行「清除所有輸出」再儲存至公開儲存庫。

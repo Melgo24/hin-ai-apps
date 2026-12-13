@@ -680,3 +680,225 @@ test("Apps Script Code.gs: outdoor/custom venues create without false room confl
   assert.equal(outResp.ok, true);
   assert.equal(sheets.get("工作表1")._data.filter((r) => r && r[0]).length, 5);
 });
+
+test("Apps Script Code.gs: updateGroup updates, adds, soft-cancels sessions, preserves =COUNTA formula, and prevents conflicts", () => {
+  const ROOM_1 = "東華服務站(3座地下)";
+  const ROOM_2 = "東華三院社區中心(3座地下)";
+  const env = createMockSpreadsheetEnv([
+    ["活動名稱", "日期", "時間", "地點", "分類", "總名額", "已報名", "海報連結", "報名連結", "簡介", "顯示"]
+  ]);
+  const { sandbox, sheets } = env;
+  sandbox.setupWorkbook();
+
+  // Create an unrelated booking to test conflict detection during group edit
+  parseResp(
+    sandbox.doPost({
+      postData: {
+        contents: JSON.stringify({
+          action: "create",
+          payload: {
+            title: "撞期參考活動",
+            staff: "同事Z",
+            publishToBoard: false,
+            sessions: [{ room: ROOM_2, date: "2026-12-20", startTime: "10:00", endTime: "12:00" }]
+          }
+        })
+      }
+    })
+  );
+
+  // Create a 2-session series
+  const created = parseResp(
+    sandbox.doPost({
+      postData: {
+        contents: JSON.stringify({
+          action: "create",
+          payload: {
+            title: "智能手機班",
+            staff: "職員甲",
+            category: "工作坊",
+            capacity: "20",
+            registered: "5",
+            publishToBoard: true,
+            sessions: [
+              { room: ROOM_1, date: "2026-12-10", startTime: "10:00", endTime: "11:30", note: "第一堂" },
+              { room: ROOM_1, date: "2026-12-12", startTime: "14:00", endTime: "15:30", note: "第二堂" }
+            ]
+          }
+        })
+      }
+    })
+  );
+  assert.equal(created.ok, true);
+  const [id1, id2] = created.createdIds;
+
+  // Put a live =COUNTA formula on session 1 (row 3 in 活動室預約)
+  sheets.get("活動室預約").getRange(3, 11).setValue("=COUNTA('FormLive'!A:A)-1");
+
+  // Conflict check rejects moving a session onto existing ROOM_2 booking
+  const conflictRes = parseResp(
+    sandbox.doPost({
+      postData: {
+        contents: JSON.stringify({
+          action: "updateGroup",
+          groupId: created.groupId,
+          payload: {
+            title: "智能手機班",
+            staff: "職員甲",
+            publishToBoard: true,
+            sessions: [
+              { id: id1, room: ROOM_1, date: "2026-12-10", startTime: "10:00", endTime: "11:30", note: "第一堂" },
+              { id: id2, room: ROOM_2, date: "2026-12-20", startTime: "11:00", endTime: "12:30", note: "改期撞期" }
+            ]
+          }
+        })
+      }
+    })
+  );
+  assert.equal(conflictRes.ok, false);
+  assert.equal(conflictRes.code, "CONFLICT");
+
+  // Now remove session 1 (which held the =COUNTA formula!), modify session 2, and add a new session 3
+  const updRes = parseResp(
+    sandbox.doPost({
+      postData: {
+        contents: JSON.stringify({
+          action: "updateGroup",
+          groupId: created.groupId,
+          payload: {
+            title: "智能手機班（升級版）",
+            staff: "職員乙",
+            category: "工作坊",
+            capacity: "25",
+            registered: "5",
+            registeredDirty: false,
+            posterUrl: "https://example.com/p-new",
+            regUrl: "https://example.com/r-new",
+            summary: "一次過更新全部場次",
+            publishToBoard: true,
+            sessions: [
+              { id: id2, room: ROOM_2, date: "2026-12-15", startTime: "15:00", endTime: "17:00", note: "改期場" },
+              { room: ROOM_1, date: "2026-12-18", startTime: "10:00", endTime: "12:00", note: "加開場" }
+            ]
+          }
+        })
+      }
+    })
+  );
+  assert.equal(updRes.ok, true);
+
+  const activeSeries = updRes.bookings.filter((b) => b.groupId === created.groupId && b.status === "已確認");
+  assert.equal(activeSeries.length, 2);
+  assert.equal(activeSeries[0].id, id2);
+  assert.equal(activeSeries[0].date, "2026-12-15");
+  assert.equal(activeSeries[0].room, ROOM_2);
+  assert.equal(activeSeries[1].date, "2026-12-18");
+  assert.equal(activeSeries[1].note, "加開場");
+
+  const cancelledRow = updRes.bookings.find((b) => b.id === id1);
+  assert.equal(cancelledRow.status, "已取消");
+
+  // Formula from removed row 3 must have migrated cleanly to row 4 (id2)!
+  assert.equal(sheets.get("活動室預約").getRange(4, 11).getFormula(), "=COUNTA('FormLive'!A:A)-1");
+
+  // Board tab must contain exact 1 synced row for this series (no duplicates)
+  const boardRows = sheets.get("工作表1")._data.filter((r) => r && r[0]);
+  assert.equal(boardRows.length, 2);
+  assert.equal(boardRows[1][0], "智能手機班（升級版）");
+  assert.ok(boardRows[1][1].includes("2026-12-15 15:00-17:00 改期場"));
+  assert.ok(boardRows[1][1].includes("2026-12-18 10:00-12:00 加開場"));
+});
+
+test("Apps Script Code.gs: feedback box, boardStatus, and boardData obey Team PIN / Board PIN security", () => {
+  const env = createMockSpreadsheetEnv([
+    ["活動名稱", "日期", "時間", "地點", "分類", "總名額", "已報名", "海報連結", "報名連結", "簡介", "顯示"],
+    ["公開測試活動", "2026-12-22", "10:00 - 11:30", "示範室", "社區活動", "20", "8", "https://example.com/p", "https://example.com/r", "測試", "是"]
+  ]);
+  const { sandbox, sheets } = env;
+  sandbox.setupWorkbook();
+
+  // Set Team PIN
+  sheets.get("設定").getRange(4, 2).setValue("TeamSecret99");
+
+  // Locked doGet must NOT leak boardTitle, busStopName, boardStatus, or feedback
+  const lockedGet = parseResp(sandbox.doGet({ parameter: {} }));
+  assert.equal(lockedGet.locked, true);
+  assert.equal(lockedGet.config.boardTitle, undefined);
+  assert.equal(lockedGet.config.boardStatus, undefined);
+  assert.deepEqual(lockedGet.bookings, []);
+
+  // Feedback requires valid PIN, non-empty staff (name) & content, and sanitizes formulas
+  const badFbPin = parseResp(
+    sandbox.doPost({ postData: { contents: JSON.stringify({ action: "submitFeedback", pin: "wrong", staff: "A", content: "B" }) } })
+  );
+  assert.equal(badFbPin.ok, false);
+  assert.equal(badFbPin.code, "UNAUTHORIZED");
+
+  const missingName = parseResp(
+    sandbox.doPost({ postData: { contents: JSON.stringify({ action: "submitFeedback", pin: "TeamSecret99", staff: "", content: "建議" }) } })
+  );
+  assert.equal(missingName.ok, false);
+  assert.equal(missingName.code, "INVALID_INPUT");
+
+  const okFb = parseResp(
+    sandbox.doPost({
+      postData: {
+        contents: JSON.stringify({
+          action: "submitFeedback",
+          pin: "TeamSecret99",
+          staff: "職員丙",
+          category: "系統功能建議",
+          content: "=SUM(1,2) 希望日曆今日更顯眼"
+        })
+      }
+    })
+  );
+  assert.equal(okFb.ok, true);
+  assert.equal(okFb.feedback.length, 1);
+  assert.equal(okFb.feedback[0].staff, "職員丙");
+  assert.equal(okFb.feedback[0].content, "'=SUM(1,2) 希望日曆今日更顯眼");
+
+  // Save board status via authenticated POST
+  const statusRes = parseResp(
+    sandbox.doPost({
+      postData: {
+        contents: JSON.stringify({
+          action: "saveBoardStatus",
+          pin: "TeamSecret99",
+          text: "會議進行中，如有查詢請稍候",
+          tone: "busy"
+        })
+      }
+    })
+  );
+  assert.equal(statusRes.ok, true);
+  assert.equal(statusRes.boardStatus.text, "會議進行中，如有查詢請稍候");
+
+  // boardData falls back to Team PIN when boardPin is blank
+  const badBoard = parseResp(
+    sandbox.doPost({ postData: { contents: JSON.stringify({ action: "boardData", pin: "wrong" }) } })
+  );
+  assert.equal(badBoard.ok, false);
+  assert.equal(badBoard.code, "UNAUTHORIZED");
+
+  const okBoard = parseResp(
+    sandbox.doPost({ postData: { contents: JSON.stringify({ action: "boardData", pin: "TeamSecret99" }) } })
+  );
+  assert.equal(okBoard.ok, true);
+  assert.equal(okBoard.config.boardTitle, "青發街簡約公屋活動公佈欄");
+  assert.equal(okBoard.config.busStopName, "青發街簡約公屋總站");
+  assert.equal(okBoard.config.boardStatus.text, "會議進行中，如有查詢請稍候");
+  assert.equal(okBoard.boardRows.length, 2);
+  assert.equal(okBoard.boardRows[1][0], "公開測試活動");
+
+  // When optional separate boardPin is set on row 7, boardData enforces boardPin specifically
+  sheets.get("設定").getRange(7, 2).setValue("BoardPin888");
+  const rejectOldPinOnBoard = parseResp(
+    sandbox.doPost({ postData: { contents: JSON.stringify({ action: "boardData", pin: "TeamSecret99" }) } })
+  );
+  assert.equal(rejectOldPinOnBoard.ok, false);
+  const okSeparateBoard = parseResp(
+    sandbox.doPost({ postData: { contents: JSON.stringify({ action: "boardData", pin: "BoardPin888" }) } })
+  );
+  assert.equal(okSeparateBoard.ok, true);
+});

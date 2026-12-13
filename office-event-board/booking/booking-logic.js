@@ -496,11 +496,12 @@
     return s;
   }
 
-  function buildMonthlyStatsCsv(stats) {
+  function buildMonthlyStatsCsv(stats, orgTitle) {
     const lines = [];
     const pushRow = (arr) => lines.push(arr.map(csvEscape).join(","));
+    const titlePrefix = orgTitle ? `${orgTitle}・` : "";
 
-    pushRow([`青發街簡約公屋・活動室月度使用統計報表 (${stats.monthKey})`]);
+    pushRow([`${titlePrefix}活動室月度使用統計報表 (${stats.monthKey})`]);
     pushRow([]);
     pushRow(["總覽項目", "數值"]);
     pushRow(["統計月份", stats.monthKey]);

@@ -11,8 +11,10 @@
     "tsingfat_room_booking_settings_v1"
   ];
   const SESSION_PIN_KEY = "tsingfat_room_booking_session_pin_v1";
-  const BOARD_STORAGE_KEY = "office_event_board_settings_v4";
-  const STORAGE_DEMO_DATA = "tsingfat_room_booking_demo_v3";
+  const BOARD_STORAGE_KEY = "office_event_board_settings_v5";
+  const STORAGE_DEMO_DATA = "room_booking_demo_v4";
+  const STORAGE_DEMO_FEEDBACK = "room_booking_demo_feedback_v1";
+  const STORAGE_DEMO_BOARD_STATUS = "room_booking_demo_board_status_v1";
   const WEEKDAYS_ZH = ["日", "一", "二", "三", "四", "五", "六"];
   const APPS_SCRIPT_URL_RE = /^https:\/\/script\.google\.com\/macros\/s\/[a-zA-Z0-9_-]+\/exec(\?.*)?$/i;
 
@@ -72,7 +74,7 @@
       apiUrl: String(CFG.appsScriptUrl || "").trim(),
       rooms: Array.isArray(CFG.defaultRooms) && CFG.defaultRooms.length
         ? CFG.defaultRooms.slice()
-        : ["東華服務站(3座地下)", "東華三院社區中心(3座地下)"],
+        : ["示範活動室 A", "示範活動室 B"],
       categories: Array.isArray(CFG.defaultCategories) && CFG.defaultCategories.length ? CFG.defaultCategories.slice() : ["社區活動", "工作坊", "內部會議", "其他"],
       lastStaff: ""
     };
@@ -83,7 +85,12 @@
         const parsed = JSON.parse(raw);
         if (parsed && typeof parsed === "object") {
           if (typeof parsed.apiUrl === "string") defaults.apiUrl = parsed.apiUrl.trim();
-          if (Array.isArray(parsed.rooms) && parsed.rooms.length) defaults.rooms = parsed.rooms;
+          if (Array.isArray(parsed.rooms) && parsed.rooms.length) {
+            const hasLegacyReal = parsed.rooms.some((r) => /東華|青發街/.test(String(r || "")));
+            if (!hasLegacyReal || defaults.apiUrl) {
+              defaults.rooms = parsed.rooms;
+            }
+          }
           if (typeof parsed.lastStaff === "string") defaults.lastStaff = parsed.lastStaff;
         }
       } else {
@@ -142,25 +149,25 @@
   }
 
   function buildDemoSeed(rooms) {
-    const rA = rooms[0] || "東華服務站(3座地下)";
-    const rB = rooms[1] || "東華三院社區中心(3座地下)";
+    const rA = rooms[0] || "示範活動室 A";
+    const rB = rooms[1] || "示範活動室 B";
     const base = todayIso();
     return [
       {
         id: "DEMO-1",
         groupId: "GRP-DEMO-PHONE",
-        title: "長者智能手機實用班",
+        title: "長者智能手機實用班（系列教學示範）",
         room: rA,
         date: addDays(base, 1),
         startTime: "10:00",
         endTime: "11:30",
-        staff: "阿文",
+        staff: "職員甲",
         category: "工作坊",
         capacity: "24",
         registered: "18",
-        posterUrl: "https://hin-office-events.netlify.app/#poster-phone",
-        regUrl: "https://forms.gle/demo-senior-phone",
-        summary: "兩場教學，歡迎長者帶同手機出席。",
+        posterUrl: "https://example.com/poster-phone",
+        regUrl: "https://example.com/reg-phone",
+        summary: "兩場教學，歡迎帶同手機出席。",
         publishToBoard: true,
         status: "已確認",
         note: "初階班",
@@ -169,18 +176,18 @@
       {
         id: "DEMO-2",
         groupId: "GRP-DEMO-PHONE",
-        title: "長者智能手機實用班",
+        title: "長者智能手機實用班（系列教學示範）",
         room: rA,
         date: addDays(base, 3),
         startTime: "14:30",
         endTime: "16:00",
-        staff: "阿文",
+        staff: "職員甲",
         category: "工作坊",
         capacity: "24",
         registered: "18",
-        posterUrl: "https://hin-office-events.netlify.app/#poster-phone",
-        regUrl: "https://forms.gle/demo-senior-phone",
-        summary: "兩場教學，歡迎長者帶同手機出席。",
+        posterUrl: "https://example.com/poster-phone",
+        regUrl: "https://example.com/reg-phone",
+        summary: "兩場教學，歡迎帶同手機出席。",
         publishToBoard: true,
         status: "已確認",
         note: "進階班",
@@ -191,10 +198,10 @@
         groupId: "GRP-DEMO-MEET",
         title: "職員每週工作會議",
         room: rB,
-        date: addDays(base, 1),
+        date: base,
         startTime: "09:30",
         endTime: "11:00",
-        staff: "IC",
+        staff: "主管",
         category: "內部會議",
         capacity: "",
         registered: "",
@@ -209,17 +216,17 @@
       {
         id: "DEMO-4",
         groupId: "GRP-DEMO-TEA",
-        title: "街坊健康茶聚暨量血壓",
+        title: "社區健康茶聚暨量血壓工作坊",
         room: rB,
         date: addDays(base, 2),
         startTime: "14:30",
         endTime: "16:30",
-        staff: "阿美",
+        staff: "職員乙",
         category: "社區活動",
         capacity: "",
         registered: "",
         posterUrl: "",
-        regUrl: "https://forms.gle/demo-tea",
+        regUrl: "https://example.com/reg-tea",
         summary: "費用全免，不設名額上限。",
         publishToBoard: true,
         status: "已確認",
@@ -227,6 +234,58 @@
         updatedAt: base + " 09:10:00"
       }
     ];
+  }
+
+  function loadDemoFeedback() {
+    try {
+      const raw = localStorage.getItem(STORAGE_DEMO_FEEDBACK);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) return parsed;
+      }
+    } catch {}
+    const seed = [
+      {
+        id: "FB-DEMO-1",
+        createdAt: todayIso() + " 10:15:00",
+        staff: "職員甲",
+        category: "系統功能建議",
+        content: "系列活動可以一次過改全部場次時間同日子，方便好多！",
+        status: "已處理",
+        reply: "已更新上線"
+      }
+    ];
+    saveDemoFeedback(seed);
+    return seed;
+  }
+
+  function saveDemoFeedback(list) {
+    try {
+      localStorage.setItem(STORAGE_DEMO_FEEDBACK, JSON.stringify(list));
+    } catch {}
+  }
+
+  function loadDemoBoardStatus() {
+    try {
+      const raw = localStorage.getItem(STORAGE_DEMO_BOARD_STATUS);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === "object") {
+          return {
+            text: String(parsed.text || ""),
+            tone: String(parsed.tone || "busy"),
+            updatedAt: String(parsed.updatedAt || "")
+          };
+        }
+      }
+    } catch {}
+    return { text: "", tone: "busy", updatedAt: "" };
+  }
+
+  function saveDemoBoardStatus(statusObj) {
+    try {
+      localStorage.setItem(STORAGE_DEMO_BOARD_STATUS, JSON.stringify(statusObj));
+    } catch {}
   }
 
   function loadDemoBookings(rooms) {
@@ -256,8 +315,11 @@
     isLocked: false,
     posterDriveEnabled: false,
     boardCsvUrl: "",
+    boardStatus: { text: "", tone: "busy", updatedAt: "" },
     bookings: [],
-    view: "week", // "week" | "month" | "list" | "stats"
+    feedback: [],
+    feedbackLoaded: false,
+    view: "week", // "week" | "month" | "list" | "stats" | "feedback"
     monthPanelMode: "month", // "month" | "day"
     roomFilter: "ALL",
     anchorDate: todayIso(),
@@ -265,6 +327,8 @@
     statsYear: new Date().getFullYear(),
     statsMonth: new Date().getMonth() + 1,
     activeDetailId: null,
+    editGroupId: "",
+    editGroupSessionIds: [],
     editRegisteredOriginal: "",
     editHasRegFormula: false,
     isLoading: false,
@@ -366,6 +430,11 @@
 
   function refreshDashboardLinkHref() {
     const baseHref = CFG.dashboardUrl || "../";
+    if (isLiveMode() && !state.isLocked && state.settings.apiUrl) {
+      const sep = baseHref.includes("?") ? "&" : "?";
+      $("linkDashboard").href = `${baseHref}${sep}api=${encodeURIComponent(state.settings.apiUrl)}`;
+      return;
+    }
     const resolved = (!state.isLocked && state.boardCsvUrl)
       ? state.boardCsvUrl
       : readBoardCsvFromSharedStorage();
@@ -395,12 +464,21 @@
           syncBoardCsvToSharedStorage(cleanCsv);
         }
       }
+      if (data.config.boardStatus && typeof data.config.boardStatus === "object") {
+        state.boardStatus = {
+          text: String(data.config.boardStatus.text || ""),
+          tone: String(data.config.boardStatus.tone || "busy"),
+          updatedAt: String(data.config.boardStatus.updatedAt || "")
+        };
+      }
     }
     refreshDashboardLinkHref();
 
     $("btnScanPosters").classList.toggle("is-hidden", !(isLiveMode() && !state.isLocked && state.posterDriveEnabled));
     $("btnLockSession").classList.toggle("is-hidden", !(isLiveMode() && state.pinRequired && !state.isLocked));
     $("btnNewBooking").classList.toggle("is-hidden", state.isLocked);
+    $("btnBoardStatus").classList.toggle("is-hidden", state.isLocked);
+    $("linkDashboard").classList.toggle("is-hidden", state.isLocked);
 
     if (state.roomFilter !== "ALL" && !state.rooms.includes(state.roomFilter)) {
       state.roomFilter = "ALL";
@@ -408,6 +486,8 @@
     state.bookings = Array.isArray(data.bookings) ? data.bookings : [];
 
     if (state.isLocked) {
+      state.feedback = [];
+      state.feedbackLoaded = false;
       updateModeHeader("已啟用團隊存取碼保護 · 請先解鎖");
     } else {
       const nowStr = new Date().toLocaleTimeString("zh-HK", { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false });
@@ -422,14 +502,19 @@
       state.pinRequired = false;
       state.isLocked = false;
       state.posterDriveEnabled = false;
+      state.boardStatus = loadDemoBoardStatus();
       $("btnScanPosters").classList.add("is-hidden");
       $("btnLockSession").classList.add("is-hidden");
       $("btnNewBooking").classList.remove("is-hidden");
+      $("btnBoardStatus").classList.remove("is-hidden");
+      $("linkDashboard").classList.remove("is-hidden");
       $("posterSuccessBanner").classList.add("is-hidden");
       if (state.roomFilter !== "ALL" && !state.rooms.includes(state.roomFilter)) {
         state.roomFilter = "ALL";
       }
       state.bookings = loadDemoBookings(state.rooms);
+      state.feedback = loadDemoFeedback();
+      state.feedbackLoaded = true;
       updateModeHeader("本機示範模式 · 改動只存於此瀏覽器");
       renderAll();
       return;
@@ -597,12 +682,15 @@
           }
         }
 
+        const todayPill = iso === today ? `<span class="week-today-pill">今日</span>` : "";
+
         return `
           <div class="day-col ${isToday}">
             <div class="day-col-head">
-              <div>
+              <div class="day-col-title-group">
                 <span class="day-col-date">${formatShortDate(iso)}</span>
                 <span class="day-col-wk">${getWeekdayLabel(iso)}</span>
+                ${todayPill}
               </div>
               <button class="btn-day-add" type="button" data-quick-date="${iso}">＋預約</button>
             </div>
@@ -649,14 +737,16 @@
           .slice(0, 3)
           .map((b) => {
             const roomCls = getRoomClass(b.room);
-            return `<div class="month-mini-tag ${roomCls}">${escapeHtml(b.startTime)} ${escapeHtml(b.title)}</div>`;
+            const fullLabel = `${b.startTime} ${b.title}`;
+            return `<div class="month-mini-tag ${roomCls}" title="${escapeHtml(fullLabel)}">${escapeHtml(fullLabel)}</div>`;
           })
           .join("");
         const more = items.length > 3 ? `<div class="month-more">+${items.length - 3} 筆</div>` : "";
+        const isTodayCell = cell.iso === today;
         const cls = [
           "month-cell",
           cell.inMonth ? "" : "is-out",
-          cell.iso === today ? "is-today" : "",
+          isTodayCell ? "is-today" : "",
           cell.iso === state.selectedDate ? "is-selected" : ""
         ]
           .filter(Boolean)
@@ -664,7 +754,10 @@
 
         return `
           <button class="${cls}" type="button" data-select-day="${cell.iso}">
-            <span class="month-day-num">${cell.day}</span>
+            <div class="month-cell-head">
+              <span class="month-day-num">${cell.day}</span>
+              ${isTodayCell ? `<span class="month-today-pill">今日</span>` : ""}
+            </div>
             ${tags}
             ${more}
           </button>
@@ -946,9 +1039,11 @@
           .join("")
       : `<tr><td colspan="8" style="text-align:center;padding:24px;color:var(--text-muted)">${y} 年 ${m} 月暫時未有活動室借用紀錄</td></tr>`;
 
+    const orgLabel = isLiveMode() ? "發發發" : "示範中心";
+
     body.innerHTML = `
       <div class="stats-print-header">
-        <h2>青發街簡約公屋・活動室月度使用及活動統計報告（${y} 年 ${m} 月）</h2>
+        <h2>${escapeHtml(orgLabel)}・活動室月度使用及活動統計報告（${y} 年 ${m} 月）</h2>
         <p>列印時間：${escapeHtml(printedAt)} · 統計範圍：已確認借用紀錄（已排除已取消場次；多節活動之報名人數已去重）</p>
       </div>
 
@@ -1017,17 +1112,252 @@
     bindDynamicBookingClicks(body);
   }
 
+  async function fetchFeedback() {
+    if (!isLiveMode()) {
+      state.feedback = loadDemoFeedback();
+      state.feedbackLoaded = true;
+      renderFeedbackView();
+      return;
+    }
+    const pin = getSessionPin();
+    try {
+      const resp = await postToAppsScript({ action: "listFeedback", pin });
+      if (resp && resp.ok) {
+        state.feedback = Array.isArray(resp.feedback) ? resp.feedback : [];
+        state.feedbackLoaded = true;
+      } else if (resp && resp.code === "UNAUTHORIZED") {
+        setSessionPin("");
+        state.isLocked = true;
+        renderAll();
+        return;
+      } else {
+        showToast((resp && resp.message) || "無法載入意見收集箱");
+      }
+    } catch (err) {
+      showToast(`載入意見失敗：${err.message || err}`);
+    }
+    renderFeedbackView();
+  }
+
+  function renderFeedbackView() {
+    const staffInput = $("fbStaff");
+    if (staffInput && !staffInput.value && state.settings.lastStaff) {
+      staffInput.value = state.settings.lastStaff;
+    }
+    const list = Array.isArray(state.feedback) ? state.feedback : [];
+    $("feedbackCountBadge").textContent = `共 ${list.length} 條`;
+    const container = $("feedbackList");
+    if (!list.length) {
+      container.innerHTML = `<div class="empty-state">暫時未有同事意見，歡迎喺左方寫低建議並留名提交！</div>`;
+      return;
+    }
+    container.innerHTML = list
+      .map((item) => {
+        const done = item.status === "已處理" || item.status === "已完成";
+        const statusCls = done ? "is-done" : "is-pending";
+        const replyHtml = item.reply
+          ? `<div class="feedback-reply">💬 跟進回覆：${escapeHtml(item.reply)}</div>`
+          : "";
+        return `
+          <article class="feedback-card">
+            <div class="feedback-card-head">
+              <div class="feedback-card-meta">
+                <span class="badge badge-board">${escapeHtml(item.category || "其他")}</span>
+                <strong>👤 ${escapeHtml(item.staff || "未留名")}</strong>
+                <span class="help-text">${escapeHtml(item.createdAt || "")}</span>
+              </div>
+              <span class="feedback-status-badge ${statusCls}">${escapeHtml(item.status || "待處理")}</span>
+            </div>
+            <div class="feedback-card-body">${escapeHtml(item.content || "")}</div>
+            ${replyHtml}
+          </article>
+        `;
+      })
+      .join("");
+  }
+
+  async function handleSubmitFeedback(e) {
+    e.preventDefault();
+    if (state.isSubmitting) return;
+    const errBox = $("fbErrorBox");
+    errBox.classList.add("is-hidden");
+
+    const staff = $("fbStaff").value.trim();
+    const category = $("fbCategory").value;
+    const content = $("fbContent").value.trim();
+    if (!staff) {
+      errBox.textContent = "請填寫同事姓名（必須留名）";
+      errBox.classList.remove("is-hidden");
+      $("fbStaff").focus();
+      return;
+    }
+    if (!content) {
+      errBox.textContent = "請填寫意見或建議內容";
+      errBox.classList.remove("is-hidden");
+      $("fbContent").focus();
+      return;
+    }
+
+    state.settings.lastStaff = staff;
+    saveSettings();
+
+    if (!isLiveMode()) {
+      const nowStr = new Date().toISOString().slice(0, 19).replace("T", " ");
+      const item = {
+        id: `FB-DEMO-${Date.now()}`,
+        createdAt: nowStr,
+        staff,
+        category,
+        content,
+        status: "待處理",
+        reply: ""
+      };
+      state.feedback = [item, ...loadDemoFeedback()];
+      saveDemoFeedback(state.feedback);
+      state.feedbackLoaded = true;
+      $("fbContent").value = "";
+      renderFeedbackView();
+      showToast("✅ 已提交意見（本機示範模式）！");
+      return;
+    }
+
+    let pin = getSessionPin();
+    if (state.pinRequired && !pin) {
+      pin = window.prompt("請輸入團隊存取碼 (Team PIN) 以提交意見：") || "";
+      if (!pin.trim()) return;
+      pin = pin.trim();
+    }
+
+    const btn = $("btnSubmitFeedback");
+    const prevLabel = btn.textContent;
+    state.isSubmitting = true;
+    btn.disabled = true;
+    btn.textContent = "提交中...";
+    try {
+      const resp = await postToAppsScript({
+        action: "submitFeedback",
+        staff,
+        category,
+        content,
+        pin
+      });
+      if (!resp.ok) {
+        if (resp.code === "UNAUTHORIZED") setSessionPin("");
+        errBox.textContent = resp.message || "提交失敗，請重試";
+        errBox.classList.remove("is-hidden");
+        return;
+      }
+      if (pin) setSessionPin(pin);
+      if (Array.isArray(resp.feedback)) state.feedback = resp.feedback;
+      state.feedbackLoaded = true;
+      $("fbContent").value = "";
+      renderFeedbackView();
+      showToast("✅ 意見已儲存至 Google Sheet「意見收集箱」！");
+    } catch (err) {
+      errBox.textContent = `連線失敗：${err.message || err}`;
+      errBox.classList.remove("is-hidden");
+    } finally {
+      state.isSubmitting = false;
+      btn.disabled = false;
+      btn.textContent = prevLabel;
+    }
+  }
+
+  function openBoardStatusModal() {
+    if (isLiveMode() && state.isLocked) {
+      showToast("🔒 請先解鎖後再設定看板即時狀態");
+      return;
+    }
+    $("bsText").value = (state.boardStatus && state.boardStatus.text) || "";
+    $("bsTone").value = (state.boardStatus && state.boardStatus.tone) || "busy";
+    $("bsErrorBox").classList.add("is-hidden");
+    $("boardStatusModal").classList.remove("is-hidden");
+    $("bsText").focus();
+  }
+
+  function closeBoardStatusModal() {
+    $("boardStatusModal").classList.add("is-hidden");
+  }
+
+  async function handleSaveBoardStatus(clearStatus) {
+    if (state.isSubmitting) return;
+    const errBox = $("bsErrorBox");
+    errBox.classList.add("is-hidden");
+
+    const text = clearStatus ? "" : $("bsText").value.trim();
+    const tone = $("bsTone").value || "busy";
+
+    if (!isLiveMode()) {
+      const updatedAt = text ? new Date().toLocaleTimeString("zh-HK", { hour: "2-digit", minute: "2-digit", hour12: false }) : "";
+      state.boardStatus = { text, tone, updatedAt };
+      saveDemoBoardStatus(state.boardStatus);
+      closeBoardStatusModal();
+      renderAll();
+      showToast(text ? "✅ 已更新示範看板狀態" : "✅ 已隱藏示範看板狀態欄");
+      return;
+    }
+
+    let pin = getSessionPin();
+    if (state.pinRequired && !pin) {
+      pin = window.prompt("請輸入團隊存取碼 (Team PIN)：") || "";
+      if (!pin.trim()) return;
+      pin = pin.trim();
+    }
+
+    state.isSubmitting = true;
+    const saveBtn = $("btnSaveBoardStatus");
+    const clearBtn = $("btnClearBoardStatus");
+    saveBtn.disabled = true;
+    clearBtn.disabled = true;
+    try {
+      const resp = await postToAppsScript({
+        action: "saveBoardStatus",
+        text,
+        tone,
+        pin
+      });
+      if (!resp.ok) {
+        if (resp.code === "UNAUTHORIZED") setSessionPin("");
+        errBox.textContent = resp.message || "儲存狀態失敗";
+        errBox.classList.remove("is-hidden");
+        return;
+      }
+      if (pin) setSessionPin(pin);
+      if (resp.boardStatus) {
+        state.boardStatus = resp.boardStatus;
+      } else {
+        state.boardStatus = { text, tone, updatedAt: "" };
+      }
+      closeBoardStatusModal();
+      renderAll();
+      showToast(text ? "✅ 看板即時狀態已更新！電視約 20 秒內同步。" : "✅ 已清空並隱藏看板狀態欄。");
+    } catch (err) {
+      errBox.textContent = `連線失敗：${err.message || err}`;
+      errBox.classList.remove("is-hidden");
+    } finally {
+      state.isSubmitting = false;
+      saveBtn.disabled = false;
+      clearBtn.disabled = false;
+    }
+  }
+
   function renderAll() {
-    $("appTitle").textContent = CFG.appTitle || "青發街簡約公屋・活動管理及場地預約系統";
+    const activeTitle = isLiveMode()
+      ? (CFG.liveAppTitle || "發發發・內部活動管理及場地預約系統")
+      : (CFG.appTitle || "示範中心・活動管理及場地預約系統");
+    $("appTitle").textContent = activeTitle;
+    document.title = activeTitle;
     refreshDashboardLinkHref();
 
     const locked = Boolean(isLiveMode() && state.isLocked);
     $("pinGateBanner").classList.toggle("is-hidden", !locked);
     $("mainToolbar").classList.toggle("is-hidden", locked);
-    // Security: when locked behind Team PIN, hide ALL backend controls (including Settings & Create)
+    // Security: when locked behind Team PIN, hide ALL backend controls (including Settings, Create, Board Link & Status)
     $("btnNewBooking").classList.toggle("is-hidden", locked);
+    $("btnBoardStatus").classList.toggle("is-hidden", locked);
     $("btnSettings").classList.toggle("is-hidden", locked);
     $("btnRefresh").classList.toggle("is-hidden", locked);
+    $("linkDashboard").classList.toggle("is-hidden", locked);
     if (locked) {
       $("btnScanPosters").classList.add("is-hidden");
       $("btnLockSession").classList.add("is-hidden");
@@ -1035,14 +1365,19 @@
       $("bookingModal").classList.add("is-hidden");
       $("detailModal").classList.add("is-hidden");
       $("previewModal").classList.add("is-hidden");
+      $("boardStatusModal").classList.add("is-hidden");
+    } else {
+      const hasStatus = Boolean(state.boardStatus && state.boardStatus.text);
+      $("btnBoardStatus").textContent = hasStatus ? "📢 看板狀態（顯示中）" : "📢 看板狀態";
     }
     $("weekView").classList.toggle("is-hidden", locked || state.view !== "week");
     $("monthView").classList.toggle("is-hidden", locked || state.view !== "month");
     $("listView").classList.toggle("is-hidden", locked || state.view !== "list");
     $("statsView").classList.toggle("is-hidden", locked || state.view !== "stats");
-    $("calendarNav").classList.toggle("is-hidden", locked || state.view === "list" || state.view === "stats");
+    $("feedbackView").classList.toggle("is-hidden", locked || state.view !== "feedback");
+    $("calendarNav").classList.toggle("is-hidden", locked || state.view === "list" || state.view === "stats" || state.view === "feedback");
     $("listFilterBar").classList.toggle("is-hidden", locked || state.view !== "list");
-    $("roomLegend").classList.toggle("is-hidden", locked || state.view === "stats");
+    $("roomLegend").classList.toggle("is-hidden", locked || state.view === "stats" || state.view === "feedback");
 
     if (locked) return;
 
@@ -1052,11 +1387,13 @@
     $("tabMonth").classList.toggle("is-active", state.view === "month");
     $("tabList").classList.toggle("is-active", state.view === "list");
     $("tabStats").classList.toggle("is-active", state.view === "stats");
+    $("tabFeedback").classList.toggle("is-active", state.view === "feedback");
 
     if (state.view === "week") renderWeekView();
     else if (state.view === "month") renderMonthView();
     else if (state.view === "list") renderListView();
-    else renderStatsView();
+    else if (state.view === "stats") renderStatsView();
+    else renderFeedbackView();
   }
 
   // --- Booking Create / Edit Modal ---
@@ -1089,8 +1426,10 @@
       .map((t) => `<option value="${t}" ${t === session.endTime ? "selected" : ""}>${t}</option>`)
       .join("");
 
+    const clickedCls = session.isClicked ? "is-clicked-session" : "";
+
     return `
-      <div class="session-row">
+      <div class="session-row ${clickedCls}" data-session-id="${escapeHtml(session.id || "")}">
         <label class="field session-room-field">
           <span>活動室 / 場地</span>
           <select class="input s-room">${roomOpts}</select>
@@ -1114,7 +1453,7 @@
         ${allowRemove ? `<button class="btn-remove-session" type="button" title="移除此節">✕</button>` : `<div class="session-spacer"></div>`}
         <label class="field session-custom-venue ${isCustom ? "" : "is-hidden"}">
           <span>請輸入活動地點（會同步顯示於活動看板）<em class="req">*</em></span>
-          <input class="input s-custom-room" type="text" value="${escapeHtml(customVenueText)}" placeholder="例如：青發街簡約公屋1座對出停車位、屯門新墟街市..." />
+          <input class="input s-custom-room" type="text" value="${escapeHtml(customVenueText)}" placeholder="例如：戶外廣場、鄰近社區場地..." />
         </label>
       </div>
     `;
@@ -1126,6 +1465,8 @@
       const selVal = row.querySelector(".s-room").value;
       const customVal = (row.querySelector(".s-custom-room").value || "").trim();
       return {
+        id: (row.getAttribute("data-session-id") || "").trim(),
+        isClicked: row.classList.contains("is-clicked-session"),
         room: selVal === "__CUSTOM__" ? customVal : selVal,
         isCustom: selVal === "__CUSTOM__",
         date: row.querySelector(".s-date").value,
@@ -1138,7 +1479,7 @@
 
   function renderSessionRows(sessions, isEditMode) {
     const container = $("sessionsContainer");
-    const allowRemove = !isEditMode && sessions.length > 1;
+    const allowRemove = sessions.length > 1;
     container.innerHTML = sessions.map((s) => createSessionRowHtml(s, allowRemove)).join("");
 
     container.querySelectorAll(".session-row").forEach((row) => {
@@ -1162,7 +1503,7 @@
       btn.addEventListener("click", () => {
         const cur = collectFormSessions();
         cur.splice(idx, 1);
-        renderSessionRows(cur, false);
+        renderSessionRows(cur, isEditMode);
         updateLiveConflictBanner();
       });
     });
@@ -1174,7 +1515,9 @@
     const banner = $("conflictBanner");
     const sessions = collectFormSessions();
     const editId = $("editBookingId").value.trim();
-    const excludeIds = editId ? [editId] : [];
+    const excludeIds = editId
+      ? (state.editGroupSessionIds.length ? state.editGroupSessionIds : [editId])
+      : [];
 
     // Check basic time validity & intra-submission overlaps (for indoor rooms)
     for (let i = 0; i < sessions.length; i++) {
@@ -1228,25 +1571,45 @@
     const editBooking = o.booking || null;
     const isEdit = Boolean(editBooking);
 
-    $("bookingModalTitle").textContent = isEdit ? "✏️ 編輯活動（更改詳情 / 補填海報及報名連結）" : "＋ 新增活動 / 借用活動室";
+    const seriesRows = isEdit
+      ? state.bookings
+          .filter((x) => Logic.isActiveBooking(x) && (editBooking.groupId ? x.groupId === editBooking.groupId : x.id === editBooking.id))
+          .sort((a, b) => String(a.date || "").localeCompare(String(b.date || "")) || String(a.startTime || "").localeCompare(String(b.startTime || "")))
+      : [];
+    const effectiveSeries = seriesRows.length ? seriesRows : (editBooking ? [editBooking] : []);
+
+    state.editGroupId = isEdit ? (editBooking.groupId || editBooking.id) : "";
+    state.editGroupSessionIds = isEdit ? effectiveSeries.map((r) => r.id) : [];
+
+    $("bookingModalTitle").textContent = isEdit
+      ? (effectiveSeries.length > 1 ? `✏️ 編輯系列活動（一次修改全部 ${effectiveSeries.length} 節）` : "✏️ 編輯活動（更改詳情 / 補填海報及報名連結）")
+      : "＋ 新增活動 / 借用活動室";
     $("btnSubmitBooking").textContent = isEdit ? "儲存修改並同步看板" : "確認提交預約";
     $("editBookingId").value = isEdit ? editBooking.id : "";
-    $("btnAddSession").classList.toggle("is-hidden", isEdit);
-    const seriesCount = isEdit && editBooking.groupId
-      ? state.bookings.filter((x) => x.groupId === editBooking.groupId && Logic.isActiveBooking(x)).length
-      : 0;
-    $("editSeriesHint").classList.toggle("is-hidden", !(isEdit && seriesCount > 1));
+    $("btnAddSession").classList.remove("is-hidden");
+
+    const seriesHint = $("editSeriesHint");
+    if (isEdit && effectiveSeries.length > 1) {
+      seriesHint.innerHTML = `💡 <strong>系列活動整組編輯（共 ${effectiveSeries.length} 節）：</strong>你可以一次過修改全部場次嘅日期、時間、活動室及備註，或按「＋ 加多一節／✕」增減場次；儲存後會同步更新整個系列及活動看板。`;
+      seriesHint.classList.remove("is-hidden");
+    } else {
+      seriesHint.classList.add("is-hidden");
+    }
     $("formErrorBox").classList.add("is-hidden");
 
     populateCategorySelect(isEdit ? editBooking.category : "社區活動");
+
+    const regSource = isEdit
+      ? (effectiveSeries.find((r) => r.hasRegisteredFormula) || effectiveSeries.find((r) => String(r.registered || "").trim() !== "") || editBooking)
+      : null;
 
     $("fTitle").value = isEdit ? editBooking.title : "";
     $("fStaff").value = isEdit ? editBooking.staff : (state.settings.lastStaff || "");
     $("fPublishToBoard").checked = isEdit ? Boolean(editBooking.publishToBoard) : true;
     $("fCapacity").value = isEdit ? (editBooking.capacity || "") : "";
-    $("fRegistered").value = isEdit ? (editBooking.registered || "") : "";
-    state.editRegisteredOriginal = isEdit ? String(editBooking.registered || "").trim() : "";
-    state.editHasRegFormula = isEdit ? Boolean(editBooking.hasRegisteredFormula) : false;
+    $("fRegistered").value = isEdit ? (regSource.registered || "") : "";
+    state.editRegisteredOriginal = isEdit ? String(regSource.registered || "").trim() : "";
+    state.editHasRegFormula = isEdit ? effectiveSeries.some((r) => Boolean(r.hasRegisteredFormula)) : false;
     $("fRegistered").disabled = state.editHasRegFormula;
     $("fRegistered").placeholder = state.editHasRegFormula
       ? "由 Google Sheet 純數字公式自動計算（於試算表管理）"
@@ -1260,18 +1623,20 @@
     $("fTeamPin").value = getSessionPin();
 
     const initSessions = isEdit
-      ? [
-          {
-            room: editBooking.room,
-            date: editBooking.date,
-            startTime: editBooking.startTime,
-            endTime: editBooking.endTime,
-            note: editBooking.note || ""
-          }
-        ]
+      ? effectiveSeries.map((r) => ({
+          id: r.id,
+          isClicked: r.id === editBooking.id,
+          room: r.room,
+          date: r.date,
+          startTime: r.startTime,
+          endTime: r.endTime,
+          note: r.note || ""
+        }))
       : [
           {
-            room: o.presetRoom || state.rooms[0] || "東華服務站(3座地下)",
+            id: "",
+            isClicked: false,
+            room: o.presetRoom || state.rooms[0] || "示範活動室 A",
             date: o.presetDate || state.selectedDate || todayIso(),
             startTime: "10:00",
             endTime: "12:00",
@@ -1332,7 +1697,15 @@
       return;
     }
 
-    const conflicts = Logic.findConflicts(validation.normalizedSessions, state.bookings, isEdit ? [editId] : [], state.rooms);
+    const normalizedWithIds = validation.normalizedSessions.map((ns, idx) => ({
+      ...ns,
+      id: (sessions[idx] && sessions[idx].id) || ""
+    }));
+
+    const excludeIds = isEdit
+      ? (state.editGroupSessionIds.length ? state.editGroupSessionIds : [editId])
+      : [];
+    const conflicts = Logic.findConflicts(normalizedWithIds, state.bookings, excludeIds, state.rooms);
     if (conflicts.length) {
       const c = conflicts[0];
       errBox.textContent = `撞期：${c.existing.room} 於 ${c.existing.date} ${c.existing.startTime}–${c.existing.endTime} 已被「${c.existing.title}」（${c.existing.staff}）預約`;
@@ -1355,21 +1728,31 @@
     if (!isLiveMode()) {
       const nowStamp = new Date().toISOString().slice(0, 19).replace("T", " ");
       if (isEdit) {
-        const s0 = validation.normalizedSessions[0];
-        const target = state.bookings.find((b) => b.id === editId);
-        const targetGroupId = target && target.groupId;
+        const targetGroupId = state.editGroupId || `GRP-DEMO-${Date.now()}`;
+        const keptMap = new Map();
+        const newSessions = [];
+        normalizedWithIds.forEach((ns) => {
+          if (ns.id && state.editGroupSessionIds.includes(ns.id)) {
+            keptMap.set(ns.id, ns);
+          } else {
+            newSessions.push(ns);
+          }
+        });
+
         state.bookings = state.bookings.map((b) => {
-          if (b.id === editId) {
+          if (keptMap.has(b.id)) {
+            const ns = keptMap.get(b.id);
             return {
               ...b,
+              groupId: targetGroupId,
               title: payload.title,
               staff: payload.staff,
               category: payload.category,
-              room: s0.room,
-              date: s0.date,
-              startTime: s0.startTime,
-              endTime: s0.endTime,
-              note: s0.note,
+              room: ns.room,
+              date: ns.date,
+              startTime: ns.startTime,
+              endTime: ns.endTime,
+              note: ns.note,
               publishToBoard: payload.publishToBoard,
               capacity: payload.capacity,
               registered: payload.registered,
@@ -1379,28 +1762,38 @@
               updatedAt: nowStamp
             };
           }
-          // Propagate shared event metadata to active sibling sessions in Demo mode too
-          if (targetGroupId && b.groupId === targetGroupId && Logic.isActiveBooking(b)) {
-            return {
-              ...b,
-              title: payload.title,
-              staff: payload.staff,
-              category: payload.category,
-              publishToBoard: payload.publishToBoard,
-              capacity: payload.capacity,
-              registered: payload.registered,
-              posterUrl: payload.posterUrl,
-              regUrl: payload.regUrl,
-              summary: payload.summary,
-              updatedAt: nowStamp
-            };
+          if (state.editGroupSessionIds.includes(b.id) && Logic.isActiveBooking(b)) {
+            return { ...b, status: "已取消", updatedAt: nowStamp };
           }
           return b;
         });
-        showToast("已更新示範預約！");
+
+        newSessions.forEach((ns, idx) => {
+          state.bookings.push({
+            id: `DEMO-${Date.now()}-${idx + 1}`,
+            groupId: targetGroupId,
+            title: payload.title,
+            room: ns.room,
+            date: ns.date,
+            startTime: ns.startTime,
+            endTime: ns.endTime,
+            staff: payload.staff,
+            category: payload.category,
+            capacity: payload.capacity,
+            registered: payload.registered,
+            posterUrl: payload.posterUrl,
+            regUrl: payload.regUrl,
+            summary: payload.summary,
+            publishToBoard: payload.publishToBoard,
+            status: "已確認",
+            note: ns.note,
+            updatedAt: nowStamp
+          });
+        });
+        showToast(`已更新系列活動（共 ${normalizedWithIds.length} 節）！`);
       } else {
         const groupId = `GRP-DEMO-${Date.now()}`;
-        validation.normalizedSessions.forEach((s, idx) => {
+        normalizedWithIds.forEach((s, idx) => {
           state.bookings.push({
             id: `DEMO-${Date.now()}-${idx + 1}`,
             groupId,
@@ -1422,12 +1815,12 @@
             updatedAt: nowStamp
           });
         });
-        showToast(`已成功預約 ${validation.normalizedSessions.length} 個時段（示範模式）！`);
+        showToast(`已成功預約 ${normalizedWithIds.length} 個時段（示範模式）！`);
       }
 
       saveDemoBookings(state.bookings);
-      state.anchorDate = validation.normalizedSessions[0].date;
-      state.selectedDate = validation.normalizedSessions[0].date;
+      state.anchorDate = normalizedWithIds[0].date;
+      state.selectedDate = normalizedWithIds[0].date;
       closeBookingModal();
       renderAll();
       return;
@@ -1443,18 +1836,14 @@
     try {
       let resp;
       if (isEdit) {
-        const s0 = validation.normalizedSessions[0];
         resp = await postToAppsScript({
-          action: "update",
+          action: "updateGroup",
+          groupId: state.editGroupId,
           bookingId: editId,
           pin,
           payload: {
             ...payload,
-            room: s0.room,
-            date: s0.date,
-            startTime: s0.startTime,
-            endTime: s0.endTime,
-            note: s0.note
+            sessions: normalizedWithIds
           }
         });
       } else {
@@ -1463,7 +1852,7 @@
           pin,
           payload: {
             ...payload,
-            sessions: validation.normalizedSessions
+            sessions: normalizedWithIds
           }
         });
       }
@@ -1692,8 +2081,8 @@
     $("sApiUrl").value = state.settings.apiUrl || "";
     $("sBoardCsvUrl").value = state.boardCsvUrl || readBoardCsvFromSharedStorage() || "";
     $("boardCsvMsg").classList.add("is-hidden");
-    $("sRoom1").value = state.settings.rooms[0] || "東華服務站(3座地下)";
-    $("sRoom2").value = state.settings.rooms[1] || "東華三院社區中心(3座地下)";
+    $("sRoom1").value = state.settings.rooms[0] || "示範活動室 A";
+    $("sRoom2").value = state.settings.rooms[1] || "示範活動室 B";
     $("apiTestMsg").classList.add("is-hidden");
     refreshShareLinkBox();
     $("settingsModal").classList.remove("is-hidden");
@@ -1807,7 +2196,7 @@
 
   async function handleCopyAppsScript() {
     try {
-      const res = await fetch("./apps-script/Code.gs?v=10", { cache: "no-store" });
+      const res = await fetch("./apps-script/Code.gs?v=11", { cache: "no-store" });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const text = await res.text();
       await navigator.clipboard.writeText(text);
@@ -1907,16 +2296,33 @@
 
   function bindStaticEvents() {
     $("btnNewBooking").addEventListener("click", () => openBookingModal());
+    $("btnBoardStatus").addEventListener("click", openBoardStatusModal);
+    $("btnCloseBoardStatus").addEventListener("click", closeBoardStatusModal);
+    $("btnCancelBoardStatus").addEventListener("click", closeBoardStatusModal);
+    $("btnSaveBoardStatus").addEventListener("click", () => handleSaveBoardStatus(false));
+    $("btnClearBoardStatus").addEventListener("click", () => handleSaveBoardStatus(true));
+    document.querySelectorAll(".status-preset-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        $("bsText").value = btn.getAttribute("data-text") || "";
+        $("bsTone").value = btn.getAttribute("data-tone") || "busy";
+      });
+    });
+    $("feedbackForm").addEventListener("submit", handleSubmitFeedback);
+    $("btnRefreshFeedback").addEventListener("click", fetchFeedback);
     $("btnScanPosters").addEventListener("click", handleScanPosters);
     $("btnScanNowFromBanner").addEventListener("click", handleScanPosters);
     $("btnLockSession").addEventListener("click", () => {
       setSessionPin("");
       state.isLocked = true;
       state.bookings = [];
+      state.feedback = [];
+      state.feedbackLoaded = false;
       $("posterSuccessBanner").classList.add("is-hidden");
       $("btnScanPosters").classList.add("is-hidden");
       $("btnLockSession").classList.add("is-hidden");
       $("btnNewBooking").classList.add("is-hidden");
+      $("btnBoardStatus").classList.add("is-hidden");
+      $("linkDashboard").classList.add("is-hidden");
       updateModeHeader("已手動鎖定 · 請重新輸入團隊存取碼");
       renderAll();
       showToast("🔒 已清除本頁密碼並鎖定日程");
@@ -1949,6 +2355,11 @@
     $("tabMonth").addEventListener("click", () => { state.view = "month"; renderAll(); });
     $("tabList").addEventListener("click", () => { state.view = "list"; renderAll(); });
     $("tabStats").addEventListener("click", () => { state.view = "stats"; renderAll(); });
+    $("tabFeedback").addEventListener("click", () => {
+      state.view = "feedback";
+      renderAll();
+      if (!state.feedbackLoaded) fetchFeedback();
+    });
 
     $("btnStatsPrev").addEventListener("click", () => {
       state.statsMonth -= 1;
@@ -1968,12 +2379,13 @@
     });
     $("btnExportStatsCsv").addEventListener("click", () => {
       const stats = Logic.computeMonthlyStats(state.bookings, state.statsYear, state.statsMonth, state.rooms);
-      const csv = Logic.buildMonthlyStatsCsv(stats);
+      const orgTitle = isLiveMode() ? "發發發" : "示範中心";
+      const csv = Logic.buildMonthlyStatsCsv(stats, orgTitle);
       const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
-      a.download = `青發街活動室月結統計_${stats.monthKey}.csv`;
+      a.download = `${orgTitle}_活動室月結統計_${stats.monthKey}.csv`;
       document.body.appendChild(a);
       a.click();
       document.body.removeChild(a);
@@ -2058,13 +2470,15 @@
       const cur = collectFormSessions();
       const last = cur[cur.length - 1] || { room: state.rooms[0], date: todayIso(), startTime: "10:00", endTime: "12:00", note: "" };
       cur.push({
+        id: "",
+        isClicked: false,
         room: last.isCustom ? (last.room || "__CUSTOM__") : last.room,
         date: addDays(last.date || todayIso(), 2),
         startTime: last.startTime,
         endTime: last.endTime,
         note: ""
       });
-      renderSessionRows(cur, false);
+      renderSessionRows(cur, Boolean($("editBookingId").value.trim()));
     });
 
     // Detail modal
@@ -2103,8 +2517,8 @@
       } catch {}
     });
     $("btnSaveLocalRooms").addEventListener("click", () => {
-      const r1 = $("sRoom1").value.trim() || "東華服務站(3座地下)";
-      const r2 = $("sRoom2").value.trim() || "東華三院社區中心(3座地下)";
+      const r1 = $("sRoom1").value.trim() || "示範活動室 A";
+      const r2 = $("sRoom2").value.trim() || "示範活動室 B";
       const oldRooms = state.settings.rooms.slice();
       state.settings.rooms = [r1, r2];
       saveSettings();
@@ -2124,7 +2538,7 @@
     });
 
     // Backdrop click & Escape key to close modals
-    ["bookingModal", "detailModal", "previewModal", "settingsModal"].forEach((id) => {
+    ["bookingModal", "detailModal", "previewModal", "settingsModal", "boardStatusModal"].forEach((id) => {
       $(id).addEventListener("click", (e) => {
         if (e.target === $(id)) $(id).classList.add("is-hidden");
       });
@@ -2132,7 +2546,7 @@
 
     document.addEventListener("keydown", (e) => {
       if (e.key === "Escape") {
-        ["bookingModal", "detailModal", "previewModal", "settingsModal"].forEach((id) => {
+        ["bookingModal", "detailModal", "previewModal", "settingsModal", "boardStatusModal"].forEach((id) => {
           $(id).classList.add("is-hidden");
         });
       }

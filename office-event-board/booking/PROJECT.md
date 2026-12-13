@@ -14,19 +14,19 @@
 - **部署與更新方式**：
   - 前端推送至 `main` 分支即自動部署至 GitHub Pages。
   - 後端 `Code.gs` 更新後，須在 Google Sheet →「擴充功能 → Apps Script」貼上儲存，並於「部署 → 管理部署作業 → 編輯 → 版本選『新版本』→ 部署」（保留原 `/exec` 網址）。
-- **測試指令（16 項單元與沙盒整合測試）**：
+- **測試指令（18 項單元與沙盒整合測試）**：
   ```powershell
   node --test office-event-board/tests/booking-logic.test.mjs office-event-board/tests/apps-script.test.mjs
   ```
 - **設定鍵名與儲存位置（切勿寫入實際數值）**：
-  - 前端預設設定：`window.ROOM_BOOKING_CONFIG`（`booking/config.js`，`appsScriptUrl` 必須保持 `""`）。
+  - 前端預設設定：`window.ROOM_BOOKING_CONFIG`（`booking/config.js`，`appsScriptUrl` 必須保持 `""`，公開示範模式全用假名；連線模式標題為「發發發・內部活動管理及場地預約系統」）。
   - 網址參數（載入後驗證來源為 `https://script.google.com/macros/s/.../exec` 並以 `history.replaceState` 立即清除）：`?api=`。
   - `localStorage` Keys：
     - `tsingfat_room_booking_settings_v4`（僅存 `apiUrl`、`rooms`、`lastStaff`；載入時自動清除舊版 `v1`–`v3` 任何殘留明文 PIN）
-    - `tsingfat_room_booking_demo_v3`（示範模式本機假資料）
-    - `office_event_board_settings_v4`（跨頁共用，自動寫入活動看板公開 CSV 連結）
+    - `room_booking_demo_v4`、`room_booking_demo_feedback_v1`、`room_booking_demo_board_status_v1`（示範模式本機假資料）
+    - `office_event_board_settings_v5`（跨頁共用，備援看板設定）
   - `sessionStorage` Key：`tsingfat_room_booking_session_pin_v1`（Team PIN 僅存分頁會話記憶體，關閉分頁即自動清除）。
-  - Google Sheet `設定` 分頁設定項：`活動室名稱`、`活動分類`、`團隊存取碼（Team PIN）`、`海報主資料夾`、`活動看板公開 CSV 連結`。
+  - Google Sheet `設定` 分頁設定項：`活動室名稱`、`活動分類`、`團隊存取碼（Team PIN）`、`海報主資料夾`、`活動看板公開 CSV 連結`、`活動看板密碼`、`活動看板真實標題`、`實時巴士站顯示名稱`、`看板即時狀態文字 / 樣式 / 更新時間`。
 
 ## 3. 目錄結構與關鍵檔案說明
 ```text
@@ -62,8 +62,10 @@ office-event-board/booking/
 - **`活動室預約` 工作表 19 欄 Schema**（主資料庫，每時段一列）：
   1. `預約編號` (`BK-...`) | 2. `活動群組編號` (`GRP-...`) | 3. `活動名稱` | 4. `活動室` | 5. `日期` (`YYYY-MM-DD`) | 6. `開始時間` (`HH:mm`) | 7. `結束時間` (`HH:mm`) | 8. `負責同事` | 9. `分類` | 10. `總名額` | 11. `已報名`（保留純數字或公式） | 12. `海報連結` | 13. `報名連結` | 14. `簡介` | 15. `上活動看板` (`是`/`否`) | 16. `狀態` (`已確認`/`已取消`) | 17. `備註` | 18. `更新時間` | 19. `海報資料夾`
 - **`看板公開表` 同步結構（12 欄）**：前 11 欄為公眾 CSV 欄位（第 6、7 欄以 `=IF('活動室預約'!...)` 動態引用純數字名額），第 12 欄（`L 欄`）為系統同步標記 `SYS:<groupId>`，同步時完全保留無標記手動列與 `M 欄` 之後的自訂欄位。
-- **`Code.gs` `doPost` 支援之 `action`（一律小寫比對，皆受 Team PIN 保護）**：
-  `list`、`create`、`update`、`cancel`、`scanposters` / `syncall`、`sync`、`importboardevents`、`saveboardcsvurl`。
+- **`Code.gs` `doPost` 支援之 `action`（一律小寫比對，皆受 Team PIN / Board PIN 保護）**：
+  `list`、`create`、`update`、`updategroup`、`cancel`、`scanposters` / `syncall`、`sync`、`importboardevents`、`saveboardcsvurl`、`listfeedback`、`submitfeedback`、`saveboardstatus`、`boarddata`。
+- **`意見收集箱` 工作表 7 欄 Schema**：
+  `編號 | 提交時間 | 提交同事 | 類別 | 意見內容 | 狀態 | 跟進備註`
 - **前端狀態**：`booking-app.js` 內單一 `state` 物件，所有寫入請求回傳最新 `bookings` 陣列即時重繪。
 
 ## 6. 開發規範與已知限制 (Conventions & Gotchas)
@@ -72,15 +74,21 @@ office-event-board/booking/
   2. **嚴禁將 `teamPin` 存入 `localStorage`**，僅限 `sessionStorage`。
   3. **不可更改 Google Sheet 內 `活動室預約` 與 `設定` 兩個分頁名稱**（`看板公開表` 可自由改名，程式會自動偵測 `A1 === "活動名稱"`）。
   4. **不可在 `booking/index.html` 加入指向 `../../` 的連結**，系統入口必須指往 `../portal.html` 以隔離私人工具。
-- **快取與版本同步**：修改 `booking.css`、`booking-logic.js`、`booking-app.js` 或 `Code.gs` 後，必須同步更新 `booking/index.html` 的 `?v=10` 及 `booking-app.js` 內 `handleCopyAppsScript()` 的 `./apps-script/Code.gs?v=10`。
+- **快取與版本同步**：修改 `booking.css`、`booking-logic.js`、`booking-app.js` 或 `Code.gs` 後，必須同步更新 `booking/index.html` 的 `?v=11` 及 `booking-app.js` 內 `handleCopyAppsScript()` 的 `./apps-script/Code.gs?v=11`。
 - **公式注入防護**：所有寫入 Google Sheet 及匯出 CSV 的文字必須經 `sanitizeSheetText` / `sanitizeText_` 處理開頭 `= + - @`。
 - **Apps Script 限制**：瀏覽器呼叫 Apps Script Web App 使用 `POST` + `text/plain` 避免 CORS preflight；部署時「執行身分」必須為「我」、「誰可以存取」為「所有人」（安全性由 Team PIN 與 `doGet` 鎖定把關）。
 
 ## 7. 變更日誌與待辦事項 (Changelog & Roadmap)
-- **最新掃描日期**：`2026-12-13`（對應 commit `118c79a`；16 / 16 測試全部 PASS）。
-- **最新變更**：完成 `saveBoardCsvUrl` 自動同步看板連結至所有同事、未解鎖時鎖起 `⚙️ 總表設定`、隔離 `portal.html`、多節活動於清單與月曆合併為一海報一卡片、支援戶外場地及全部舊活動匯入。
+- **最新更新日期**：`2026-12-14`（`v11`；18 / 18 項測試全部 PASS）。
+- **v11 更新摘要（2026-12-14）**：
+  - 連線模式標題改為「發發發・內部活動管理及場地預約系統」；移除「系統入口」按鈕；鎖定（未入密碼）時隱藏「活動看板」，解鎖後方顯示並自動帶入 `?api=` 連線至密碼保護看板。
+  - 公開／本機示範模式全面改用假名（示範活動室 A / B、職員甲 / 乙、中性佔位網址）。
+  - 月曆活動總覽改為 2 行自動換行＋省略號截斷，解決長活動名溢出方格問題；週曆及月曆「今日」改用高對比暖橙配色與「今日」標籤。
+  - 新增**系列活動整組編輯**（`updateGroup`）：編輯多節活動時一次載入全部場次，支援同時修改多日時間／地點／備註、新增或移除場次，並自動保留及遷移第 K 欄 `=COUNTA(...)` 公式。
+  - 新增 **「💬 意見收集箱」** 分頁（強制留名，自動寫入 Google Sheet `意見收集箱` 分頁）及 **「📢 看板狀態」** 即時控制彈窗（支援快捷預設與自訂文字同步上電視）。
+- **過往變更（2026-12-13 / v10）**：完成 `saveBoardCsvUrl` 自動同步看板連結至所有同事、未解鎖時鎖起 `⚙️ 總表設定`、隔離 `portal.html`、多節活動於清單與月曆合併為一海報一卡片、支援戶外場地及全部舊活動匯入。
 
 ### 待開發 / 進行中功能 (TODO)
-- [ ] **職員「💬 意見收集」分頁**：於後台加入同事回饋表單與跟進狀態管理，並自動寫入 Google Sheet `意見收集` 分頁（註：本機開發工作區已有 `Code.gs` 與單元測試半成品，尚未完成前端 UI 亦未合併入本儲存庫）。
-- [ ] 將 `booking-app.js` 示範模式資料內舊 `hin-office-events.netlify.app` 假海報網址改為中性佔位網址。
-- [ ] 支援於編輯多節活動時直接新增或刪減單一場次。
+- [x] **職員「💬 意見收集箱」分頁**（已於 `v11` 完成）。
+- [x] 將 `booking-app.js` 示範模式資料內舊 `hin-office-events.netlify.app` 假海報網址改為中性佔位網址（已於 `v11` 完成）。
+- [x] 支援於編輯多節活動時直接新增或刪減單一場次（已於 `v11` 完成）。

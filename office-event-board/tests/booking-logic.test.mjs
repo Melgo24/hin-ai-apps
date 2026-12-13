@@ -360,8 +360,9 @@ test("computeMonthlyStats calculates room hours, deduplicates multi-session head
   assert.equal(stats.byStaff[0].staff, "阿文");
   assert.equal(stats.byStaff[0].registered, 18);
 
-  const csv = bookingLogic.buildMonthlyStatsCsv(stats);
+  const csv = bookingLogic.buildMonthlyStatsCsv(stats, "發發發");
   assert.ok(csv.startsWith("\uFEFF"));
+  assert.match(csv, /發發發・活動室月度使用統計報表/);
   assert.match(csv, /2026-12/);
   assert.match(csv, /東華服務站\(3座地下\)/);
   assert.match(csv, /長者手機班/);

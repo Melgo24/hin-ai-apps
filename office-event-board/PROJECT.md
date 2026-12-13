@@ -4,9 +4,10 @@
 - **用途**：專為社區辦公室電視及街坊瀏覽設計的**唯讀、長者友善大字體公眾資訊看板**（HK\$0／月）。
 - **目標用戶**：青發街簡約公屋街坊（透過辦公室電視或手機瀏覽）及辦公室當值職員。
 - **核心業務邏輯**：
-  - **左欄**：即時顯示香港天文台（HKO）屯門分區氣溫、天氣警告、未來 9 日預報，以及樓下「青發街簡約公屋站」5 條巴士線（`253`、`K51` 往富泰／大欖雙向、`52P`、`261X`）實時到站時間（可於設定開啟鄰近「青山公路・愛琴灣」4 條九巴線）。
-  - **右欄**：定時從已發佈的 Google Sheet「看板公開表」CSV 同步即將舉行活動，支援「一張海報多時段／多日期」解析、名額狀態標籤、自動輪播換頁，並為每項活動即時生成「活動海報」與「立即報名」雙 QR Code 及一按即開連結按鈕。
-  - **專屬入口頁 (`portal.html`)**：僅連結本看板（`./`）與職員預約後台（`./booking/`），與個人專案完全隔離。
+  - **頂部**：標題＋同步狀態、大字時鐘與工具掣，下層為**特大字體中心即時狀態欄**（例如「會議進行中，如有查詢請稍候」，由職員於預約系統後台隨時更新，留空自動隱藏）。
+  - **左欄**：上方顯示樓下總站 5 條巴士線（`253`、`K51` 往富泰／大欖雙向、`52P`、`261X`，已移除愛琴灣區塊）實時到站時間；下方顯示香港天文台（HKO）屯門分區氣溫、天氣警告及 3×3 九日預報。
+  - **右欄**：定時（預設每 **20 秒**）經密碼保護的 Google Apps Script API（`boardData`，亦保留舊公開 CSV 備援）同步即將舉行活動，支援「一張海報多時段／多日期」解析、加大字體與雙 QR Code（含 `標準 / 加大 / 特大` 三檔切換）及預設 **20 秒**自動輪播換頁。
+  - **私隱與密碼保護**：無 `?api=` 之公開示範模式全用假名（假標題、假巴士 `101 / K99 / 202 / 305`、假活動）；帶 `?api=` 開啟需輸入密碼（預設共用 Team PIN，亦可於試算表另設獨立看板密碼；支援電視專用「記住此裝置密碼」），解鎖後才顯示真實標題「青發街簡約公屋活動公佈欄」、真實巴士站名及活動資料。
 
 ## 2. 技術棧與環境配置 (Tech Stack)
 - **前端**：零框架純 HTML5 / CSS3 / Vanilla ES6 JavaScript（UMD 模組 `BoardLogic` + IIFE 主程式 `app.js`）。
@@ -24,9 +25,9 @@
     node --test office-event-board/tests/logic.test.mjs
     ```
 - **設定與儲存鍵名（不含任何實際密鑰或連結）**：
-  - `config.js` 全域物件：`window.OFFICE_BOARD_CONFIG`（預設 `googleSheetUrl` 必須維持空字串 `""`）。
-  - 網址參數（載入後立即以 `history.replaceState` 隱藏）：`?sheet=`、`?title=`、`?bus=`（`all` / `terminus`）、`?perPage=`（`3` / `4`）。
-  - 瀏覽器 `localStorage` Key：`office_event_board_settings_v4`（向下相容自動遷移 `v1`–`v3`）。
+  - `config.js` 全域物件：`window.OFFICE_BOARD_CONFIG`（預設 `appsScriptUrl` / `googleSheetUrl` 必須維持空字串 `""`，且公開預設全用假名）。
+  - 網址參數（載入後立即以 `history.replaceState` 隱藏）：`?api=`、`?sheet=`、`?title=`、`?perPage=`（`3` / `4`）、`?scale=`（`normal` / `large` / `xlarge`）。
+  - 瀏覽器儲存鍵：`localStorage` `office_event_board_settings_v5`（自動遷移 `v1`–`v4`）、`sessionStorage` `office_board_session_pin_v1`、`localStorage` `office_board_remember_pin_v1`（僅在用戶主動勾選「電視專用記住此裝置密碼」時寫入）。
 
 ## 3. 目錄結構與關鍵檔案說明
 ```text
@@ -70,13 +71,17 @@ office-event-board/
   - 本頁面為公眾／電視唯讀介面，**絕對不可加入任何職員編輯按鈕或直接暴露後台管理入口**。
   - `index.html` 與 `portal.html` 必須保留 `<meta name="referrer" content="no-referrer" />` 與 `noindex, nofollow`。
   - Google Sheet「發佈到網絡 (CSV)」時**只能發佈第 1 個公開分頁（`看板公開表`）**，切勿發佈「整份文件」或「活動室預約」。
-- **快取版本號**：更新 `styles.css`、`logic.js` 或 `app.js` 後，須同步遞增 `index.html` 中的 `?v=10` 查詢參數以避開電視瀏覽器舊快取。
-- **已知技術債**：`app.js` 內置示範活動（`buildDemoEvents`）及 `活動後台範本.csv` 中仍殘留已停用舊網域 `https://hin-office-events.netlify.app/#poster-...` 作為假連結範例，可後續改為通用範例網址。
+- **快取版本號**：更新 `styles.css`、`logic.js` 或 `app.js` 後，須同步遞增 `index.html` 中的 `?v=11` 查詢參數以避開電視瀏覽器舊快取。
 
 ## 7. 變更日誌與待辦事項 (Changelog & Roadmap)
-- **最新掃描日期**：`2026-12-13`（對應 commit `118c79a`；`tests/logic.test.mjs` 11 / 11 PASS）。
-- **最新變更**：加入 QR Code 下方一按即開按鈕（`📄 開啟海報 ↗` / `📝 立即報名 ↗`）、`normalizeGoogleSheetCsvUrl` 自動解包 `?sheet=...` 參數、建立辦公室專屬 `portal.html`。
+- **最新更新日期**：`2026-12-14`（`v11`；`office-event-board/tests/` 共 29 / 29 項測試全部 PASS）。
+- **v11 更新摘要（2026-12-14）**：
+  - 看板加入密碼保護閘門（`?api=` 經 `Code.gs` `boardData` 驗證，支援獨立看板密碼及電視專用記住密碼）；解鎖後顯示真實標題「青發街簡約公屋活動公佈欄」及「青發街簡約公屋總站」。
+  - 公開示範模式全面假名化（移除「青發街」及舊 `hin-office-events.netlify.app` 假連結，改用中性假名及假巴士班次）。
+  - 版面重排：刪除愛琴灣巴士區塊，將實時天氣與 3×3 九日預報移至左欄巴士站下方；頂部空出位置改為特大字體「中心即時狀態欄」（由職員於預約後台即時控制）。
+  - 預設自動換頁及後台同步間隔改為 **20 秒**；加大預設活動字體與雙 QR Code，並新增 `標準 / 加大 / 特大` 三檔大小切換，確保 `1920×1080` 及 `1280×720` 單頁完整顯示無切邊。
+- **過往變更（2026-12-13 / v10）**：加入 QR Code 下方一按即開按鈕（`📄 開啟海報 ↗` / `📝 立即報名 ↗`）、`normalizeGoogleSheetCsvUrl` 自動解包 `?sheet=...` 參數、建立辦公室專屬 `portal.html`。
 
 ### 待開發 / 進行中功能 (TODO)
-- [ ] 將 `app.js` 示範活動及 `活動後台範本.csv` 內的舊 `hin-office-events.netlify.app` 範例連結改為中性佔位連結。
+- [x] 將 `app.js` 示範活動內的舊 `hin-office-events.netlify.app` 範例連結改為中性佔位連結（已於 `v11` 完成）。
 - [ ] 視辦公室電視實際觀看距離微調多場次活動卡（> 4 場）的版面呈現。

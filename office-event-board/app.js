@@ -1,13 +1,16 @@
 (() => {
   "use strict";
 
-  const STORAGE_KEY = "office_event_board_settings_v4";
-  const LEGACY_KEYS = ["office_event_board_settings_v3", "office_event_board_settings_v2", "office_event_board_settings_v1"];
+  const STORAGE_KEY = "office_event_board_settings_v5";
+  const LEGACY_KEYS = ["office_event_board_settings_v4", "office_event_board_settings_v3", "office_event_board_settings_v2", "office_event_board_settings_v1"];
+  const BOARD_SESSION_PIN_KEY = "office_board_session_pin_v1";
+  const BOARD_REMEMBER_PIN_KEY = "office_board_remember_pin_v1";
+  const APPS_SCRIPT_URL_RE = /^https:\/\/script\.google\.com\/macros\/s\/[a-zA-Z0-9_-]+\/exec(\?.*)?$/i;
   const DEFAULT_CFG = window.OFFICE_BOARD_CONFIG || {};
   const L = window.BoardLogic;
   const $ = (id) => document.getElementById(id);
 
-  // 內置社區示範活動（一張海報一行，支援單日或多日多時段示範）
+  // 內置社區示範活動（公開模式全用假名，一張海報一行，支援單日或多日多時段示範）
   function buildDemoEvents() {
     const now = new Date();
     const y = now.getFullYear();
@@ -39,63 +42,95 @@
         "長者智能手機實用班（掃碼・防騙）",
         `${day(baseD + 1)} 10:00-11:30 初階班\n${day(baseD + 3)} 14:30-16:00 進階班`,
         "",
-        "地下多用途活動室",
+        "示範活動室 A",
         "工作坊",
         24,
         18,
-        "https://hin-office-events.netlify.app/#poster-phone",
-        "https://forms.gle/demo-senior-phone",
-        "一張海報包兩場教學：教用手機掃 QR Code、WhatsApp 聯絡家人及辨識騙案。"
+        "https://example.com/poster-phone",
+        "https://example.com/reg-phone",
+        "一張海報包兩場教學：教用手機掃 QR Code、即時通訊聯絡家人及辨識騙案。"
       ),
       makeEvt(
-        "街坊健康茶聚暨免費量血壓",
+        "社區健康茶聚暨免費量血壓",
         day(baseD + 4),
         "14:30 - 16:00",
-        "社區客廳休閒區",
+        "示範社區客廳",
         "社區活動",
         null,
         0,
-        "https://hin-office-events.netlify.app/#poster-tea",
-        "https://forms.gle/demo-tea-gathering",
+        "https://example.com/poster-tea",
+        "https://example.com/reg-tea",
         "費用全免、不設名額上限，歡迎長者及鄰里結伴飲茶傾偈。"
       ),
       makeEvt(
         "晨運舒展太極養生班（共三堂）",
         `${day(baseD + 5)}, ${day(baseD + 8)}, ${day(baseD + 11)}`,
         "09:00 - 10:00",
-        "平台花園有蓋廣場",
+        "示範平台廣場",
         "健康生活",
         20,
         17,
         "",
-        "https://forms.gle/demo-taichi",
+        "https://example.com/reg-taichi",
         "導師帶領溫和伸展舒緩筋骨，最後 3 個名額，請盡快掃碼登記。"
       ),
       makeEvt(
-        "冬至暖笠笠湯圓工作坊",
+        "節日暖笠笠湯圓工作坊",
         day(baseD + 9),
         "15:00 - 17:00",
-        "地下活動室 A",
+        "示範活動室 B",
         "工作坊",
         30,
         30,
-        "https://hin-office-events.netlify.app/#poster-winter",
-        "https://forms.gle/demo-tangyuan",
-        "一齊搓湯圓過冬至，此場次名額已滿，感謝街坊熱烈支持。"
+        "https://example.com/poster-winter",
+        "https://example.com/reg-tangyuan",
+        "一齊製作節日小點心，此場次名額已滿，感謝街坊熱烈支持。"
       ),
       makeEvt(
-        "聖誕社區同樂日及市集（一連兩日）",
+        "週末社區同樂日及市集（一連兩日）",
         `${day(baseD + 10)} ~ ${day(baseD + 11)}`,
         "11:00 - 16:00",
-        "青發街廣場及活動室",
+        "示範社區廣場",
         "社區活動",
         80,
         45,
-        "https://hin-office-events.netlify.app/#poster-xmas",
-        "https://forms.gle/demo-xmas-fair",
+        "https://example.com/poster-fair",
+        "https://example.com/reg-fair",
         "攤位遊戲、懷舊金曲點唱及節日紀念影相，一家大細齊齊玩！"
       )
     ];
+  }
+
+  function buildDemoBusData() {
+    return [
+      { operator: "KMB", route: "101", dest: "示範市中心（循環線）", etas: [{ mins: 4, hm: "10:04", text: "4分" }, { mins: 19, hm: "10:19", text: "19分" }], statusText: "" },
+      { operator: "MTR", route: "K99", dest: "示範港鐵站", etas: [{ mins: null, hm: "", text: "即將開出" }, { mins: null, hm: "", text: "12分" }], statusText: "" },
+      { operator: "MTR", route: "K99", dest: "示範海濱公園", etas: [{ mins: null, hm: "", text: "8分" }, { mins: null, hm: "", text: "22分" }], statusText: "" },
+      { operator: "KMB", route: "202", dest: "示範商業區", etas: [{ mins: 11, hm: "10:11", text: "11分" }], statusText: "" },
+      { operator: "KMB", route: "305", dest: "示範新市鎮（繁忙線）", etas: [], statusText: "暫無班次（早晚繁忙）" }
+    ];
+  }
+
+  function getSavedBoardPin() {
+    try {
+      const sPin = (sessionStorage.getItem(BOARD_SESSION_PIN_KEY) || "").trim();
+      if (sPin) return { pin: sPin, remembered: Boolean(localStorage.getItem(BOARD_REMEMBER_PIN_KEY)) };
+      const lPin = (localStorage.getItem(BOARD_REMEMBER_PIN_KEY) || "").trim();
+      if (lPin) return { pin: lPin, remembered: true };
+    } catch {}
+    return { pin: "", remembered: false };
+  }
+
+  function setSavedBoardPin(pin, remember) {
+    const clean = String(pin || "").trim();
+    try {
+      if (clean) sessionStorage.setItem(BOARD_SESSION_PIN_KEY, clean);
+      else sessionStorage.removeItem(BOARD_SESSION_PIN_KEY);
+    } catch {}
+    try {
+      if (clean && remember) localStorage.setItem(BOARD_REMEMBER_PIN_KEY, clean);
+      else localStorage.removeItem(BOARD_REMEMBER_PIN_KEY);
+    } catch {}
   }
 
   const state = {
@@ -106,28 +141,41 @@
     rotateTimer: null,
     busData: {
       terminus: [],
-      nearby: [],
       updatedAt: ""
     },
-    isLiveSheet: false
+    isLiveSheet: false,
+    isLocked: false,
+    isSyncing: false,
+    liveBoardTitle: "",
+    liveBusStopName: "",
+    liveBoardStatus: { text: "", tone: "busy", updatedAt: "" }
   };
+
+  function scrubRealTitleForDemo(t) {
+    const s = String(t || "").trim();
+    if (!s || /青發街/.test(s)) return DEFAULT_CFG.boardTitle || "社區資訊看板（示範版）";
+    return s;
+  }
 
   function loadSettings() {
     const params = new URLSearchParams(location.search);
+    const urlApi = (params.get("api") || "").trim();
     const urlSheet = params.get("sheet") || "";
     const urlTitle = params.get("title") || "";
-    const urlBus = params.get("bus") || "";
     const urlPerPage = Number(params.get("perPage") || 0);
+    const urlScale = (params.get("scale") || "").trim();
 
     const base = {
-      boardTitle: DEFAULT_CFG.boardTitle || "青發街簡約公屋活動資訊看板",
+      boardTitle: DEFAULT_CFG.boardTitle || "社區資訊看板（示範版）",
+      apiUrl: DEFAULT_CFG.appsScriptUrl || "",
       googleSheetUrl: DEFAULT_CFG.googleSheetUrl || "",
       weatherDistrict: DEFAULT_CFG.weatherDistrict || "屯門",
       perPage: Number(DEFAULT_CFG.perPage) || 3,
-      rotateSec: Math.round((DEFAULT_CFG.rotateIntervalMs || 12000) / 1000),
-      showNearbyBus: Boolean(DEFAULT_CFG.showNearbyBus),
+      displayScale: DEFAULT_CFG.displayScale || "large",
+      rotateSec: Math.round((DEFAULT_CFG.rotateIntervalMs || 20000) / 1000),
       showPastEvents: Boolean(DEFAULT_CFG.showPastEvents),
       autoRotate: true,
+      demoStatusText: "示範狀態：辦事處現正開放（連接後台後由職員即時控制）",
       announcements: Array.isArray(DEFAULT_CFG.announcements) ? [...DEFAULT_CFG.announcements] : []
     };
 
@@ -136,31 +184,33 @@
       if (currentRaw) {
         const p = JSON.parse(currentRaw);
         Object.assign(base, {
-          boardTitle: p.boardTitle || base.boardTitle,
+          boardTitle: scrubRealTitleForDemo(p.boardTitle || base.boardTitle),
+          apiUrl: typeof p.apiUrl === "string" ? p.apiUrl.trim() : base.apiUrl,
           googleSheetUrl: typeof p.googleSheetUrl === "string" ? p.googleSheetUrl : base.googleSheetUrl,
           weatherDistrict: p.weatherDistrict || base.weatherDistrict,
           perPage: Number(p.perPage) === 4 ? 4 : base.perPage,
+          displayScale: ["normal", "large", "xlarge"].includes(p.displayScale) ? p.displayScale : base.displayScale,
           rotateSec: Number(p.rotateSec) || base.rotateSec,
-          showNearbyBus: typeof p.showNearbyBus === "boolean" ? p.showNearbyBus : base.showNearbyBus,
           showPastEvents: typeof p.showPastEvents === "boolean" ? p.showPastEvents : base.showPastEvents,
           autoRotate: typeof p.autoRotate === "boolean" ? p.autoRotate : true,
+          demoStatusText: typeof p.demoStatusText === "string" ? p.demoStatusText : base.demoStatusText,
           announcements: Array.isArray(p.announcements) ? p.announcements : base.announcements
         });
       } else {
-        // 舊版設定平滑遷移（保留試算表連結與標題，同時預設啟用巴士一頁過顯示）
         for (const k of LEGACY_KEYS) {
           const legacyRaw = localStorage.getItem(k);
           if (!legacyRaw) continue;
           const p = JSON.parse(legacyRaw);
           Object.assign(base, {
-            boardTitle: p.boardTitle || base.boardTitle,
+            boardTitle: scrubRealTitleForDemo(p.boardTitle),
             googleSheetUrl: typeof p.googleSheetUrl === "string" ? p.googleSheetUrl : base.googleSheetUrl,
             weatherDistrict: p.weatherDistrict || base.weatherDistrict,
             perPage: Number(p.perPage) === 4 ? 4 : base.perPage,
-            rotateSec: Number(p.rotateSec) || base.rotateSec,
             showPastEvents: typeof p.showPastEvents === "boolean" ? p.showPastEvents : base.showPastEvents,
             autoRotate: typeof p.autoRotate === "boolean" ? p.autoRotate : true,
-            announcements: Array.isArray(p.announcements) ? p.announcements : base.announcements
+            announcements: Array.isArray(p.announcements)
+              ? p.announcements.map((a) => String(a || "").replace(/青發街/g, "社區"))
+              : base.announcements
           });
           break;
         }
@@ -169,8 +219,16 @@
       // ignore storage errors
     }
 
+    let shouldCleanUrl = false;
+    if (urlApi && APPS_SCRIPT_URL_RE.test(urlApi)) {
+      base.apiUrl = urlApi;
+      shouldCleanUrl = true;
+    }
     if (urlSheet) {
       base.googleSheetUrl = urlSheet;
+      shouldCleanUrl = true;
+    }
+    if (shouldCleanUrl) {
       try {
         localStorage.setItem(STORAGE_KEY, JSON.stringify(base));
       } catch {}
@@ -179,10 +237,8 @@
       } catch {}
     }
     if (urlTitle) base.boardTitle = urlTitle;
-    if (base.boardTitle === "青發街活動資訊看板") base.boardTitle = "青發街簡約公屋活動資訊看板";
-    if (urlBus === "all") base.showNearbyBus = true;
-    if (urlBus === "terminus") base.showNearbyBus = false;
     if (urlPerPage === 3 || urlPerPage === 4) base.perPage = urlPerPage;
+    if (["normal", "large", "xlarge"].includes(urlScale)) base.displayScale = urlScale;
     return base;
   }
 
@@ -301,14 +357,30 @@
     }
   }
 
-  /* ===================== 實時巴士到站（全頁一頁過，零輪播） ===================== */
+  /* ===================== 實時巴士到站（只保留總站 5 線；示範模式顯示假巴士） ===================== */
   async function syncBusEta() {
+    if (state.isLocked) return;
+
+    const isApiMode = Boolean(state.settings.apiUrl && APPS_SCRIPT_URL_RE.test(state.settings.apiUrl));
+    const isCsvMode = Boolean(L.normalizeGoogleSheetCsvUrl(state.settings.googleSheetUrl));
+    if (!isApiMode && !isCsvMode) {
+      state.busData.terminus = buildDemoBusData();
+      state.busData.updatedAt = new Intl.DateTimeFormat("zh-HK", {
+        timeZone: "Asia/Hong_Kong",
+        hour: "2-digit",
+        minute: "2-digit",
+        hourCycle: "h23"
+      }).format(new Date());
+      renderBusPanel();
+      return;
+    }
+
     const cfg = DEFAULT_CFG.busStops;
     if (!cfg) return;
     const nowMs = Date.now();
 
     try {
-      // 1. 青發街簡約公屋站：九巴（253 / 52P / 261X）＋ 港鐵巴士 K51（K51-D055 / K51-U205）
+      // 總站：九巴（253 / 52P / 261X）＋ 港鐵巴士 K51（K51-D055 / K51-U205）
       const kmbPromises = cfg.terminusKmb.map(async (item) => {
         const res = await fetch(`https://data.etabus.gov.hk/v1/transport/kmb/stop-eta/${item.stopId}`);
         if (!res.ok) throw new Error(`KMB HTTP ${res.status}`);
@@ -339,34 +411,10 @@
       })();
 
       const [kmbList, k51List] = await Promise.all([Promise.all(kmbPromises), mtrPromise]);
-      // 按街坊最常用全日線排序：253 -> K51 (往富泰/屯門站) -> K51 (往大欖) -> 52P -> 261X
+      // 按常用全日線排序：253 -> K51 (往富泰/屯門站) -> K51 (往大欖) -> 52P -> 261X
       const route253 = kmbList.filter((x) => x.route === "253");
       const otherKmb = kmbList.filter((x) => x.route !== "253");
       state.busData.terminus = [...route253, ...k51List, ...otherKmb];
-
-      // 2. 可選擴充：出面青山公路「愛琴灣」（九巴 52X / 53 / 61M / 252）
-      if (state.settings.showNearbyBus) {
-        const nearbyResults = [];
-        try {
-          const kmbNearRes = await fetch(`https://data.etabus.gov.hk/v1/transport/kmb/stop-eta/${cfg.nearbyKmbStopId}`);
-          if (kmbNearRes.ok) {
-            const kmbNearJson = await kmbNearRes.json();
-            const rows = kmbNearJson.data || [];
-            for (const rCfg of cfg.nearbyKmbRoutes) {
-              const routeName = typeof rCfg === "string" ? rCfg : rCfg.route;
-              const fallbackDest = typeof rCfg === "string" ? "" : rCfg.fallbackDest;
-              const parsed = L.extractKmbRouteEta(rows, routeName, nowMs, "", "即將到站");
-              if (!parsed.dest) parsed.dest = fallbackDest;
-              nearbyResults.push(parsed);
-            }
-          }
-        } catch (e) {
-          console.warn("Nearby KMB fetch skipped:", e);
-        }
-        state.busData.nearby = nearbyResults;
-      } else {
-        state.busData.nearby = [];
-      }
 
       state.busData.updatedAt = new Intl.DateTimeFormat("zh-HK", {
         timeZone: "Asia/Hong_Kong",
@@ -414,65 +462,217 @@
   }
 
   function renderBusPanel() {
+    const isApiMode = Boolean(state.settings.apiUrl && APPS_SCRIPT_URL_RE.test(state.settings.apiUrl));
+    const stationName = isApiMode
+      ? (state.liveBusStopName || "實時巴士總站")
+      : (L.normalizeGoogleSheetCsvUrl(state.settings.googleSheetUrl) ? "實時巴士總站" : (DEFAULT_CFG.demoBusStopName || "示範巴士總站"));
+
+    $("bus-station-name").textContent = `🏠 ${stationName}`;
+    $("bus-station-sub").textContent = isApiMode || L.normalizeGoogleSheetCsvUrl(state.settings.googleSheetUrl)
+      ? "九巴・港鐵巴士實時班次"
+      : "示範班次預覽";
+
     $("bus-updated-at").textContent = state.busData.updatedAt
       ? `實時 ${state.busData.updatedAt}`
       : "實時更新中…";
 
     $("bus-terminus-rows").innerHTML = renderBusRowsHtml(state.busData.terminus);
-
-    const nearbySec = $("bus-nearby-section");
-    if (state.settings.showNearbyBus) {
-      nearbySec.classList.remove("hidden");
-      $("bus-nearby-rows").innerHTML = renderBusRowsHtml(state.busData.nearby);
-    } else {
-      nearbySec.classList.add("hidden");
-    }
   }
 
-  /* ===================== Google Sheet 活動同步 ===================== */
-  async function syncEvents() {
-    $("board-title").textContent = state.settings.boardTitle;
-    document.documentElement.style.setProperty("--per-page", String(state.settings.perPage));
-    const csvUrl = L.normalizeGoogleSheetCsvUrl(state.settings.googleSheetUrl);
+  /* ===================== 中心大字即時狀態欄 & 密碼閘門 ===================== */
+  function applyDisplayScale() {
+    const scale = ["normal", "large", "xlarge"].includes(state.settings.displayScale)
+      ? state.settings.displayScale
+      : "large";
+    document.documentElement.dataset.scale = scale;
+  }
 
-    if (!csvUrl) {
-      state.allEvents = buildDemoEvents();
-      state.isLiveSheet = false;
-      setModePill(false, "示範模式（按 ⚙️ 貼上試算表連結）");
-      onEventsReady();
+  function renderLiveStatus() {
+    const banner = $("live-status-banner");
+    const isApiMode = Boolean(state.settings.apiUrl && APPS_SCRIPT_URL_RE.test(state.settings.apiUrl));
+    const statusObj = isApiMode
+      ? state.liveBoardStatus
+      : { text: state.settings.demoStatusText || "", tone: "busy", updatedAt: "" };
+
+    const txt = String((statusObj && statusObj.text) || "").trim();
+    if (!txt) {
+      banner.classList.add("hidden");
       return;
     }
 
-    setModePill(false, "正在同步 Google Sheet…");
-    try {
-      const sep = csvUrl.includes("?") ? "&" : "?";
-      const res = await fetch(`${csvUrl}${sep}_t=${Date.now()}`);
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const text = await res.text();
-      const parsed = L.mapRowsToEvents(L.parseCsv(text));
-      if (!parsed.length) throw new Error("試算表內未搵到有效活動資料");
+    const tone = ["busy", "alert", "open", "info"].includes(statusObj.tone) ? statusObj.tone : "busy";
+    banner.classList.remove("hidden", "is-busy", "is-alert", "is-open", "is-info");
+    banner.classList.add(`is-${tone}`);
 
-      state.allEvents = parsed;
-      state.isLiveSheet = true;
-      const hm = new Intl.DateTimeFormat("zh-HK", {
-        timeZone: "Asia/Hong_Kong",
-        hour: "2-digit",
-        minute: "2-digit",
-        hourCycle: "h23"
-      }).format(new Date());
-      setModePill(true, `已同步試算表 · ${hm}`);
-      onEventsReady();
-    } catch (err) {
-      console.error("Google Sheet sync error:", err);
-      const fallback = L.resolveSyncFailureEvents(state.allEvents, state.isLiveSheet, buildDemoEvents());
-      state.allEvents = fallback.events;
-      state.isLiveSheet = fallback.keptLive;
-      if (fallback.keptLive) {
-        setModePill(true, "試算表稍後重試（保留上次資料）");
-      } else {
-        setModePill(false, "未能讀取試算表（請確認已公開或發佈 CSV）");
-        onEventsReady();
+    const badgeLabels = {
+      busy: "🟠 即時狀態",
+      alert: "🔴 特別通知",
+      open: "🟢 中心開放",
+      info: "🔵 活動進行"
+    };
+    $("live-status-badge").textContent = badgeLabels[tone] || "📢 即時狀態";
+    $("live-status-text").textContent = txt;
+    $("live-status-time").textContent = statusObj.updatedAt ? `更新：${statusObj.updatedAt}` : "";
+    $("live-status-time").classList.toggle("hidden", !statusObj.updatedAt);
+  }
+
+  function showPinGate(errorMsg) {
+    state.isLocked = true;
+    $("board-shell").classList.add("hidden");
+    $("board-pin-gate").classList.remove("hidden");
+    $("btn-lock-board").classList.add("hidden");
+    document.title = "發發發・活動資訊看板";
+    const { remembered } = getSavedBoardPin();
+    $("board-pin-remember").checked = remembered;
+    const errEl = $("board-pin-error");
+    if (errorMsg) {
+      errEl.textContent = errorMsg;
+      errEl.classList.remove("hidden");
+    } else {
+      errEl.classList.add("hidden");
+    }
+    setTimeout(() => {
+      try { $("board-pin-input").focus(); } catch {}
+    }, 50);
+  }
+
+  function hidePinGate() {
+    state.isLocked = false;
+    $("board-pin-gate").classList.add("hidden");
+    $("board-shell").classList.remove("hidden");
+    const isApiMode = Boolean(state.settings.apiUrl && APPS_SCRIPT_URL_RE.test(state.settings.apiUrl));
+    $("btn-lock-board").classList.toggle("hidden", !isApiMode);
+  }
+
+  async function fetchBoardDataFromApi(pin) {
+    const res = await fetch(state.settings.apiUrl, {
+      method: "POST",
+      redirect: "follow",
+      headers: { "Content-Type": "text/plain;charset=utf-8" },
+      body: JSON.stringify({ action: "boardData", pin })
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data = await res.json();
+    if (!data) throw new Error("伺服器無回應");
+    return data;
+  }
+
+  /* ===================== Google Sheet / Apps Script 活動同步 ===================== */
+  async function syncEvents() {
+    if (state.isSyncing) return;
+    state.isSyncing = true;
+
+    applyDisplayScale();
+    document.documentElement.style.setProperty("--per-page", String(state.settings.perPage));
+
+    try {
+      const apiUrl = String(state.settings.apiUrl || "").trim();
+      if (apiUrl && APPS_SCRIPT_URL_RE.test(apiUrl)) {
+        const { pin } = getSavedBoardPin();
+        if (!pin) {
+          showPinGate("");
+          return;
+        }
+        setModePill(false, "正在同步後台總表…");
+        try {
+          const resp = await fetchBoardDataFromApi(pin);
+          if (!resp.ok) {
+            if (resp.code === "UNAUTHORIZED") {
+              setSavedBoardPin("", false);
+              showPinGate(resp.message || "存取碼不正確，請重新輸入");
+              return;
+            }
+            throw new Error(resp.message || "讀取失敗");
+          }
+
+          hidePinGate();
+          const cfg = resp.config || {};
+          state.liveBoardTitle = cfg.boardTitle || "青發街簡約公屋活動公佈欄";
+          state.liveBusStopName = cfg.busStopName || "青發街簡約公屋總站";
+          state.liveBoardStatus = cfg.boardStatus || { text: "", tone: "busy", updatedAt: "" };
+
+          $("board-title").textContent = state.liveBoardTitle;
+          document.title = state.liveBoardTitle;
+          renderLiveStatus();
+
+          const parsed = L.mapRowsToEvents(Array.isArray(resp.boardRows) ? resp.boardRows : []);
+          state.allEvents = parsed;
+          state.isLiveSheet = true;
+
+          const hm = new Intl.DateTimeFormat("zh-HK", {
+            timeZone: "Asia/Hong_Kong",
+            hour: "2-digit",
+            minute: "2-digit",
+            second: "2-digit",
+            hourCycle: "h23"
+          }).format(new Date());
+          setModePill(true, `已密碼保護同步 · ${hm}`);
+          onEventsReady();
+          renderBusPanel();
+        } catch (err) {
+          console.error("Board API sync error:", err);
+          if (state.isLocked) {
+            showPinGate(`連線失敗：${err.message || err}`);
+          } else {
+            const fallback = L.resolveSyncFailureEvents(state.allEvents, state.isLiveSheet, []);
+            state.allEvents = fallback.events;
+            state.isLiveSheet = fallback.keptLive;
+            setModePill(fallback.keptLive, "暫時連線異常（保留上次資料，20秒後重試）");
+          }
+        }
+        return;
       }
+
+      // 非 API 模式：檢查有否備援 CSV，否則進入假名示範模式
+      hidePinGate();
+      const csvUrl = L.normalizeGoogleSheetCsvUrl(state.settings.googleSheetUrl);
+      $("board-title").textContent = state.settings.boardTitle;
+      document.title = state.settings.boardTitle;
+      renderLiveStatus();
+
+      if (!csvUrl) {
+        state.allEvents = buildDemoEvents();
+        state.isLiveSheet = false;
+        setModePill(false, "示範模式（按 ⚙️ 貼上後台連線或試算表）");
+        onEventsReady();
+        renderBusPanel();
+        return;
+      }
+
+      setModePill(false, "正在同步 Google Sheet…");
+      try {
+        const sep = csvUrl.includes("?") ? "&" : "?";
+        const res = await fetch(`${csvUrl}${sep}_t=${Date.now()}`);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const text = await res.text();
+        const parsed = L.mapRowsToEvents(L.parseCsv(text));
+        if (!parsed.length) throw new Error("試算表內未搵到有效活動資料");
+
+        state.allEvents = parsed;
+        state.isLiveSheet = true;
+        const hm = new Intl.DateTimeFormat("zh-HK", {
+          timeZone: "Asia/Hong_Kong",
+          hour: "2-digit",
+          minute: "2-digit",
+          hourCycle: "h23"
+        }).format(new Date());
+        setModePill(true, `已同步試算表 · ${hm}`);
+        onEventsReady();
+        renderBusPanel();
+      } catch (err) {
+        console.error("Google Sheet sync error:", err);
+        const fallback = L.resolveSyncFailureEvents(state.allEvents, state.isLiveSheet, buildDemoEvents());
+        state.allEvents = fallback.events;
+        state.isLiveSheet = fallback.keptLive;
+        if (fallback.keptLive) {
+          setModePill(true, "試算表稍後重試（保留上次資料）");
+        } else {
+          setModePill(false, "未能讀取試算表（請確認已公開或發佈 CSV）");
+          onEventsReady();
+        }
+      }
+    } finally {
+      state.isSyncing = false;
     }
   }
 
@@ -695,16 +895,16 @@
     const m = String(now.getMonth() + 1).padStart(2, "0");
     const csvContent = "\uFEFF" + [
       "活動名稱,日期,時間,地點,分類,總名額,已報名,海報連結,報名連結,簡介,顯示",
-      `"長者智能手機實用班（兩場教學）","${y}-${m}-10 10:00-11:30 初階班\n${y}-${m}-12 14:30-16:00 進階班","",地下多用途活動室,工作坊,24,18,https://drive.google.com/your-poster-1,https://forms.gle/your-form-1,一張海報寫兩場唔同時間示範。,是`,
-      `街坊健康茶聚暨免費量血壓,${y}-${m}-13,14:30 - 16:00,社區客廳休閒區,社區活動,,,https://drive.google.com/your-poster-2,https://forms.gle/your-form-2,費用全免、不設名額上限。,是`,
-      `"晨運舒展太極養生班","${y}-${m}-15, ${y}-${m}-18, ${y}-${m}-22",09:00 - 10:00,平台花園有蓋廣場,健康生活,20,17,,https://forms.gle/your-form-3,多日同時間示範：逗號隔開日期即可。,是`,
-      `聖誕社區同樂日及市集,${y}-${m}-22 ~ ${y}-${m}-23,11:00 - 16:00,青發街廣場,社區活動,80,45,https://drive.google.com/your-poster-4,https://forms.gle/your-form-4,連續兩日活動示範。,是`
+      `"長者智能手機實用班（兩場教學）","${y}-${m}-10 10:00-11:30 初階班\n${y}-${m}-12 14:30-16:00 進階班","",示範活動室 A,工作坊,24,18,https://example.com/poster-1,https://example.com/form-1,一張海報寫兩場唔同時間示範。,是`,
+      `社區健康茶聚暨免費量血壓,${y}-${m}-13,14:30 - 16:00,示範社區客廳,社區活動,,,https://example.com/poster-2,https://example.com/form-2,費用全免、不設名額上限。,是`,
+      `"晨運舒展太極養生班","${y}-${m}-15, ${y}-${m}-18, ${y}-${m}-22",09:00 - 10:00,示範平台廣場,健康生活,20,17,,https://example.com/form-3,多日同時間示範：逗號隔開日期即可。,是`,
+      `週末社區同樂日及市集,${y}-${m}-22 ~ ${y}-${m}-23,11:00 - 16:00,示範社區廣場,社區活動,80,45,https://example.com/poster-4,https://example.com/form-4,連續兩日活動示範。,是`
     ].join("\r\n");
 
     const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
-    a.download = "青發街活動後台範本.csv";
+    a.download = "活動後台範本.csv";
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 1500);
   }
@@ -778,12 +978,14 @@
 
   /* ===================== 設定視窗與互動綁定 ===================== */
   function openSettings() {
-    $("input-sheet-url").value = state.settings.googleSheetUrl;
-    $("input-board-title").value = state.settings.boardTitle;
-    $("input-weather-district").value = state.settings.weatherDistrict;
+    $("input-api-url").value = state.settings.apiUrl || "";
+    $("input-sheet-url").value = state.settings.googleSheetUrl || "";
+    $("input-display-scale").value = state.settings.displayScale || "large";
+    $("input-board-title").value = state.settings.boardTitle || "";
+    $("input-demo-status").value = state.settings.demoStatusText || "";
+    $("input-weather-district").value = state.settings.weatherDistrict || "屯門";
     $("input-per-page").value = String(state.settings.perPage);
     $("input-rotate-sec").value = String(state.settings.rotateSec);
-    $("input-show-nearby-bus").checked = state.settings.showNearbyBus;
     $("input-autorotate").checked = state.settings.autoRotate;
     $("input-show-past").checked = state.settings.showPastEvents;
     $("input-announcements").value = state.settings.announcements.join("\n");
@@ -794,7 +996,51 @@
     $("settings-modal").classList.add("hidden");
   }
 
+  async function handleBoardUnlock(e) {
+    e.preventDefault();
+    const pin = ($("board-pin-input").value || "").trim();
+    const remember = $("board-pin-remember").checked;
+    const errEl = $("board-pin-error");
+    errEl.classList.add("hidden");
+    if (!pin) return;
+
+    const btn = $("btn-board-unlock");
+    btn.disabled = true;
+    btn.textContent = "驗證中…";
+    try {
+      const resp = await fetchBoardDataFromApi(pin);
+      if (!resp.ok) {
+        errEl.textContent = resp.message || "存取碼不正確";
+        errEl.classList.remove("hidden");
+        return;
+      }
+      setSavedBoardPin(pin, remember);
+      $("board-pin-input").value = "";
+      await syncEvents();
+      await syncBusEta();
+    } catch (err) {
+      errEl.textContent = `連線失敗：${err.message || err}`;
+      errEl.classList.remove("hidden");
+    } finally {
+      btn.disabled = false;
+      btn.textContent = "🔓 解鎖開啟活動看板";
+    }
+  }
+
   function bindEvents() {
+    $("board-pin-form").addEventListener("submit", handleBoardUnlock);
+    $("btn-board-disconnect").addEventListener("click", () => {
+      state.settings.apiUrl = "";
+      setSavedBoardPin("", false);
+      saveSettings();
+      syncEvents();
+      syncBusEta();
+    });
+    $("btn-lock-board").addEventListener("click", () => {
+      setSavedBoardPin("", false);
+      showPinGate("已手動鎖定看板，請重新輸入存取碼");
+    });
+
     $("btn-prev-page").addEventListener("click", () => goToPage(state.currentPage - 1));
     $("btn-next-page").addEventListener("click", () => goToPage(state.currentPage + 1));
     $("bus-panel").addEventListener("click", syncBusEta);
@@ -815,12 +1061,19 @@
     $("btn-download-template").addEventListener("click", downloadTemplateCsv);
 
     $("btn-save-settings").addEventListener("click", () => {
+      const rawApi = $("input-api-url").value.trim();
+      const apiChanged = rawApi !== (state.settings.apiUrl || "");
+      state.settings.apiUrl = rawApi;
+      if (apiChanged) setSavedBoardPin("", false);
       state.settings.googleSheetUrl = $("input-sheet-url").value.trim();
-      state.settings.boardTitle = $("input-board-title").value.trim() || "青發街簡約公屋活動資訊看板";
+      state.settings.displayScale = ["normal", "large", "xlarge"].includes($("input-display-scale").value)
+        ? $("input-display-scale").value
+        : "large";
+      state.settings.boardTitle = $("input-board-title").value.trim() || "社區資訊看板（示範版）";
+      state.settings.demoStatusText = $("input-demo-status").value.trim();
       state.settings.weatherDistrict = $("input-weather-district").value.trim() || "屯門";
       state.settings.perPage = Number($("input-per-page").value) === 4 ? 4 : 3;
-      state.settings.rotateSec = Math.max(5, Number($("input-rotate-sec").value) || 12);
-      state.settings.showNearbyBus = $("input-show-nearby-bus").checked;
+      state.settings.rotateSec = Math.max(5, Number($("input-rotate-sec").value) || 20);
       state.settings.autoRotate = $("input-autorotate").checked;
       state.settings.showPastEvents = $("input-show-past").checked;
       state.settings.announcements = $("input-announcements").value.split("\n").map((s) => s.trim()).filter(Boolean);
@@ -835,7 +1088,9 @@
     $("btn-reset-settings").addEventListener("click", () => {
       localStorage.removeItem(STORAGE_KEY);
       for (const k of LEGACY_KEYS) localStorage.removeItem(k);
+      setSavedBoardPin("", false);
       state.settings = loadSettings();
+      state.settings.apiUrl = "";
       state.settings.googleSheetUrl = "";
       openSettings();
     });
@@ -845,7 +1100,7 @@
     });
 
     window.addEventListener("keydown", (e) => {
-      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.ctrlKey || e.metaKey || e.altKey || state.isLocked) return;
       const open = !$("settings-modal").classList.contains("hidden");
       if (e.key === "Escape" && open) return closeSettings();
       if (open) return;
@@ -861,6 +1116,7 @@
   }
 
   function init() {
+    applyDisplayScale();
     tickClock();
     setInterval(tickClock, 1000);
     bindEvents();
@@ -868,9 +1124,9 @@
     syncWeather();
     syncBusEta();
 
-    setInterval(syncEvents, (DEFAULT_CFG.syncIntervalMin || 2) * 60 * 1000);
+    setInterval(syncEvents, (DEFAULT_CFG.syncIntervalSec || 20) * 1000);
     setInterval(syncWeather, (DEFAULT_CFG.weatherRefreshMin || 10) * 60 * 1000);
-    setInterval(syncBusEta, (DEFAULT_CFG.busRefreshSec || 30) * 1000);
+    setInterval(syncBusEta, (DEFAULT_CFG.busRefreshSec || 20) * 1000);
   }
 
   init();
