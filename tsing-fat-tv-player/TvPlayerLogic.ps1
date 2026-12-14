@@ -21,9 +21,18 @@ function Build-BoardUrlFromInput {
     $clean = Normalize-DashboardUrl -RawUrl $RawInput -DefaultUrl $BaseBoardUrl
     if (-not $clean) { return "" }
 
+    $baseClean = $BaseBoardUrl.Trim()
+
+    # If user directly pasted a Google Apps Script Web App (/exec) URL, wrap it into ?api=...
+    if ($clean -match '^https?://script\.google\.com/macros/s/[a-zA-Z0-9_-]+/exec(\?.*)?$') {
+        if ($baseClean -match '\?') {
+            return ($baseClean + "&api=" + [System.Uri]::EscapeDataString($clean))
+        }
+        return ($baseClean + "?api=" + [System.Uri]::EscapeDataString($clean))
+    }
+
     # If user directly pasted a Google Sheets published CSV / sheet link, wrap it into ?sheet=...
     if ($clean -match '^https?://docs\.google\.com/spreadsheets/') {
-        $baseClean = $BaseBoardUrl.Trim()
         if ($baseClean -match '\?') {
             return ($baseClean + "&sheet=" + [System.Uri]::EscapeDataString($clean))
         }

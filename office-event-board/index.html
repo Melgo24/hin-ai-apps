@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="robots" content="noindex, nofollow" />
   <meta name="referrer" content="no-referrer" />
-  <title>活動資訊看板</title>
-  <link rel="stylesheet" href="styles.css?v=11" />
+  <title>活動資訊看板 | Event Board</title>
+  <link rel="stylesheet" href="styles.css?v=12" />
   <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
 </head>
 <body>
@@ -17,12 +17,12 @@
     <div class="board-pin-card surface-card">
       <div class="board-pin-icon" aria-hidden="true">🔒</div>
       <h1 id="board-pin-title">發發發・活動資訊看板</h1>
-      <p class="board-pin-desc">此活動看板已啟用存取碼保護。請輸入密碼以讀取即時狀態、社區活動及巴士資料。</p>
+      <p id="board-pin-desc" class="board-pin-desc">此活動看板已啟用存取碼保護。請輸入密碼以讀取即時狀態、社區活動及巴士資料。</p>
       <form id="board-pin-form" class="board-pin-form">
         <input id="board-pin-input" class="field-input" type="password" autocomplete="off" placeholder="請輸入存取碼 (PIN)" required />
         <label class="checkbox-group board-pin-remember-row">
           <input id="board-pin-remember" type="checkbox" />
-          <span>📺 記住此裝置密碼（辦公室電視專用，重開免再輸入）</span>
+          <span id="board-pin-remember-text">📺 記住此裝置密碼（辦公室電視專用，重開免再輸入）</span>
         </label>
         <div id="board-pin-error" class="board-pin-error hidden"></div>
         <button id="btn-board-unlock" class="btn-primary board-pin-submit" type="submit">🔓 解鎖開啟活動看板</button>
@@ -56,6 +56,7 @@
             <div id="clock-date" class="clock-date">----年--月--日</div>
           </div>
           <div class="quick-actions">
+            <button id="btn-lang-toggle" class="lang-toggle-btn" type="button" title="切換顯示語言：雙語 / 純中文 / English (L)" aria-label="切換顯示語言">🌐 雙語</button>
             <button id="btn-lock-board" class="icon-btn hidden" title="鎖定活動看板" aria-label="鎖定活動看板">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
                 <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
@@ -98,7 +99,7 @@
         <section id="bus-panel" class="surface-card bus-panel" aria-label="實時巴士到站時間">
           <div class="panel-header">
             <div class="panel-title-wrap">
-              <h2 class="panel-heading">🚌 實時巴士到站</h2>
+              <h2 id="bus-heading" class="panel-heading">🚌 實時巴士到站</h2>
             </div>
             <span id="bus-updated-at" class="bus-updated">實時更新中…</span>
           </div>
@@ -131,11 +132,11 @@
                 <div class="weather-sub-row">
                   <span id="weather-desc" class="weather-desc">載入天文台天氣…</span>
                   <span class="weather-sep">·</span>
-                  <span>濕度 <strong id="weather-humidity">--%</strong></span>
+                  <span><span id="weather-humidity-label">濕度</span> <strong id="weather-humidity">--%</strong></span>
                 </div>
               </div>
             </div>
-            <span class="forecast-bar-tag">🌤️ 九日預報</span>
+            <span id="forecast-bar-tag" class="forecast-bar-tag">🌤️ 九日預報</span>
           </div>
 
           <div id="weather-forecast-strip" class="weather-forecast-strip">
@@ -148,11 +149,11 @@
       <section class="surface-card events-panel" aria-label="即將舉行活動列表">
         <div class="panel-header">
           <div class="panel-title-wrap">
-            <h2 class="panel-heading">📋 即將舉行活動</h2>
+            <h2 id="events-heading" class="panel-heading">📋 即將舉行活動</h2>
             <span id="list-count-badge" class="soft-pill soft-pill-teal">共 0 項</span>
           </div>
           <div class="events-pager">
-            <span class="qr-guide-hint">📱 手機相機對準單個 QR Code 即可睇海報或報名</span>
+            <span id="qr-guide-hint" class="qr-guide-hint">📱 手機相機對準單個 QR Code 即可睇海報或報名</span>
             <button id="btn-prev-page" class="nav-btn" aria-label="上一頁">‹</button>
             <span id="list-page-text" class="pager-text">第 1 / 1 頁</span>
             <button id="btn-next-page" class="nav-btn" aria-label="下一頁">›</button>
@@ -176,7 +177,7 @@
     <footer id="ticker-bar" class="surface-card ticker-bar">
       <div class="ticker-badge">
         <span class="status-dot"></span>
-        <span>中心消息</span>
+        <span id="ticker-badge-text">中心消息</span>
       </div>
       <div class="ticker-viewport">
         <div id="ticker-track" class="ticker-track">
@@ -277,8 +278,8 @@
     </div>
   </div>
 
-  <script src="config.js?v=11"></script>
-  <script src="logic.js?v=11"></script>
-  <script src="app.js?v=11"></script>
+  <script src="config.js?v=12"></script>
+  <script src="logic.js?v=12"></script>
+  <script src="app.js?v=12"></script>
 </body>
 </html>

@@ -157,7 +157,9 @@
         id: "DEMO-1",
         groupId: "GRP-DEMO-PHONE",
         title: "長者智能手機實用班（系列教學示範）",
+        titleEn: "Senior Smartphone Practical Class (2 Sessions)",
         room: rA,
+        locationEn: "Demo Activity Room A",
         date: addDays(base, 1),
         startTime: "10:00",
         endTime: "11:30",
@@ -168,6 +170,7 @@
         posterUrl: "https://example.com/poster-phone",
         regUrl: "https://example.com/reg-phone",
         summary: "兩場教學，歡迎帶同手機出席。",
+        summaryEn: "Two-part workshop. Please bring your smartphone.",
         publishToBoard: true,
         status: "已確認",
         note: "初階班",
@@ -273,13 +276,14 @@
         if (parsed && typeof parsed === "object") {
           return {
             text: String(parsed.text || ""),
+            textEn: String(parsed.textEn || ""),
             tone: String(parsed.tone || "busy"),
             updatedAt: String(parsed.updatedAt || "")
           };
         }
       }
     } catch {}
-    return { text: "", tone: "busy", updatedAt: "" };
+    return { text: "", textEn: "", tone: "busy", updatedAt: "" };
   }
 
   function saveDemoBoardStatus(statusObj) {
@@ -467,6 +471,7 @@
       if (data.config.boardStatus && typeof data.config.boardStatus === "object") {
         state.boardStatus = {
           text: String(data.config.boardStatus.text || ""),
+          textEn: String(data.config.boardStatus.textEn || ""),
           tone: String(data.config.boardStatus.tone || "busy"),
           updatedAt: String(data.config.boardStatus.updatedAt || "")
         };
@@ -1269,6 +1274,7 @@
       return;
     }
     $("bsText").value = (state.boardStatus && state.boardStatus.text) || "";
+    $("bsTextEn").value = (state.boardStatus && state.boardStatus.textEn) || "";
     $("bsTone").value = (state.boardStatus && state.boardStatus.tone) || "busy";
     $("bsErrorBox").classList.add("is-hidden");
     $("boardStatusModal").classList.remove("is-hidden");
@@ -1285,11 +1291,12 @@
     errBox.classList.add("is-hidden");
 
     const text = clearStatus ? "" : $("bsText").value.trim();
+    const textEn = clearStatus ? "" : $("bsTextEn").value.trim();
     const tone = $("bsTone").value || "busy";
 
     if (!isLiveMode()) {
       const updatedAt = text ? new Date().toLocaleTimeString("zh-HK", { hour: "2-digit", minute: "2-digit", hour12: false }) : "";
-      state.boardStatus = { text, tone, updatedAt };
+      state.boardStatus = { text, textEn, tone, updatedAt };
       saveDemoBoardStatus(state.boardStatus);
       closeBoardStatusModal();
       renderAll();
@@ -1313,6 +1320,7 @@
       const resp = await postToAppsScript({
         action: "saveBoardStatus",
         text,
+        textEn,
         tone,
         pin
       });
@@ -1326,7 +1334,7 @@
       if (resp.boardStatus) {
         state.boardStatus = resp.boardStatus;
       } else {
-        state.boardStatus = { text, tone, updatedAt: "" };
+        state.boardStatus = { text, textEn, tone, updatedAt: "" };
       }
       closeBoardStatusModal();
       renderAll();
@@ -1617,6 +1625,10 @@
     $("fPosterUrl").value = isEdit ? (editBooking.posterUrl || "") : "";
     $("fRegUrl").value = isEdit ? (editBooking.regUrl || "") : "";
     $("fSummary").value = isEdit ? (editBooking.summary || "") : "";
+    $("fTitleEn").value = isEdit ? (editBooking.titleEn || "") : "";
+    $("fLocationEn").value = isEdit ? (editBooking.locationEn || "") : "";
+    $("fSummaryEn").value = isEdit ? (editBooking.summaryEn || "") : "";
+    $("enFieldsDetails").open = isEdit && Boolean(editBooking.titleEn || editBooking.locationEn || editBooking.summaryEn);
 
     $("boardFieldsWrap").classList.toggle("is-hidden", !$("fPublishToBoard").checked);
     $("pinFieldWrap").classList.toggle("is-hidden", !state.pinRequired);
@@ -1687,6 +1699,9 @@
       posterUrl: posterRaw,
       regUrl: regRaw,
       summary: $("fSummary").value.trim(),
+      titleEn: $("fTitleEn").value.trim(),
+      locationEn: $("fLocationEn").value.trim(),
+      summaryEn: $("fSummaryEn").value.trim(),
       sessions
     };
 
@@ -1759,6 +1774,9 @@
               posterUrl: payload.posterUrl,
               regUrl: payload.regUrl,
               summary: payload.summary,
+              titleEn: payload.titleEn,
+              locationEn: payload.locationEn,
+              summaryEn: payload.summaryEn,
               updatedAt: nowStamp
             };
           }
@@ -1773,7 +1791,9 @@
             id: `DEMO-${Date.now()}-${idx + 1}`,
             groupId: targetGroupId,
             title: payload.title,
+            titleEn: payload.titleEn,
             room: ns.room,
+            locationEn: payload.locationEn,
             date: ns.date,
             startTime: ns.startTime,
             endTime: ns.endTime,
@@ -1784,6 +1804,7 @@
             posterUrl: payload.posterUrl,
             regUrl: payload.regUrl,
             summary: payload.summary,
+            summaryEn: payload.summaryEn,
             publishToBoard: payload.publishToBoard,
             status: "已確認",
             note: ns.note,
@@ -1798,7 +1819,9 @@
             id: `DEMO-${Date.now()}-${idx + 1}`,
             groupId,
             title: payload.title,
+            titleEn: payload.titleEn,
             room: s.room,
+            locationEn: payload.locationEn,
             date: s.date,
             startTime: s.startTime,
             endTime: s.endTime,
@@ -1809,6 +1832,7 @@
             posterUrl: payload.posterUrl,
             regUrl: payload.regUrl,
             summary: payload.summary,
+            summaryEn: payload.summaryEn,
             publishToBoard: payload.publishToBoard,
             status: "已確認",
             note: s.note,
@@ -1950,6 +1974,14 @@
       rows.push(["報名連結", `<span class="badge badge-warn">未填</span> <span class="help-text">可按下方「✏️ 編輯活動」隨時補貼 Google Form 報名連結</span>`]);
     }
     if (b.summary) rows.push(["活動簡介", escapeHtml(b.summary)]);
+    if (b.titleEn || b.locationEn || b.summaryEn) {
+      const enParts = [
+        b.titleEn ? `Title: ${escapeHtml(b.titleEn)}` : "",
+        b.locationEn ? `Venue: ${escapeHtml(b.locationEn)}` : "",
+        b.summaryEn ? `Summary: ${escapeHtml(b.summaryEn)}` : ""
+      ].filter(Boolean);
+      rows.push(["英文資訊", enParts.join("<br>")]);
+    }
 
     $("detailBody").innerHTML = `<div class="detail-grid">${rows
       .map(([k, v]) => `<div class="detail-label">${k}</div><div class="detail-val">${v}</div>`)
@@ -2196,7 +2228,7 @@
 
   async function handleCopyAppsScript() {
     try {
-      const res = await fetch("./apps-script/Code.gs?v=11", { cache: "no-store" });
+      const res = await fetch("./apps-script/Code.gs?v=12", { cache: "no-store" });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const text = await res.text();
       await navigator.clipboard.writeText(text);
@@ -2304,6 +2336,7 @@
     document.querySelectorAll(".status-preset-btn").forEach((btn) => {
       btn.addEventListener("click", () => {
         $("bsText").value = btn.getAttribute("data-text") || "";
+        $("bsTextEn").value = "";
         $("bsTone").value = btn.getAttribute("data-tone") || "busy";
       });
     });

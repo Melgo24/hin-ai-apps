@@ -2,9 +2,16 @@
 window.OFFICE_BOARD_CONFIG = {
   // 示範模式看板名稱（解鎖後由 Google Sheet「設定」分頁提供真實標題）
   boardTitle: "社區資訊看板（示範版）",
+  boardTitleEn: "Community Event Board (Demo)",
+  liveFallbackTitle: "社區活動資訊看板",
+  liveFallbackTitleEn: "Community Event Board",
 
   // 示範模式巴士站名稱
   demoBusStopName: "示範巴士總站",
+  demoBusStopNameEn: "Demo Bus Terminus",
+
+  // 預設顯示語言："bi"（同畫面中英雙語）| "zh"（純中文）| "en"（English）
+  defaultLang: "bi",
 
   // 預設 Google Apps Script Web App 網址（需密碼驗證）
   appsScriptUrl: "",
@@ -41,20 +48,24 @@ window.OFFICE_BOARD_CONFIG = {
     "歡迎參加社區中心活動！用手機相機掃描右側「活動海報」或「立即報名」QR Code 即可瀏覽及登記。",
     "如需協助報名，歡迎於辦公時間親臨辦事處向職員查詢。"
   ],
+  announcementsEn: [
+    "Welcome to our community activities! Scan the Poster or Register QR code on the right with your phone camera.",
+    "Need help registering? Visit our office during opening hours to speak with staff."
+  ],
   tickerDurationSec: 55,
 
   // 已驗證之總站實時巴士站位設定（只在解鎖後使用真實站名，示範模式不顯示真實路線）
   busStops: {
     // 九巴總站路線
     terminusKmb: [
-      { route: "253", stopId: "C51FDD82B9A3576E", fallbackDest: "屯門公路轉車站(循環線)", fallbackNote: "全日循環線" },
-      { route: "52P", stopId: "D3071E4C5434ADE7", fallbackDest: "旺角(柏景灣)", fallbackNote: "平日早繁" },
-      { route: "261X", stopId: "562DC5FB6008797C", fallbackDest: "粉嶺(祥華)", fallbackNote: "早晚繁忙" }
+      { route: "253", stopId: "C51FDD82B9A3576E", fallbackDest: "屯門公路轉車站(循環線)", fallbackDestEn: "Tuen Mun Rd BBI (Circular)", fallbackNote: "全日循環線", fallbackNoteEn: "Daily Circular" },
+      { route: "52P", stopId: "D3071E4C5434ADE7", fallbackDest: "旺角(柏景灣)", fallbackDestEn: "Mong Kok (Park Avenue)", fallbackNote: "平日早繁", fallbackNoteEn: "AM Peak" },
+      { route: "261X", stopId: "562DC5FB6008797C", fallbackDest: "粉嶺(祥華)", fallbackDestEn: "Fanling (Cheung Wah)", fallbackNote: "Peak Hours" }
     ],
     // 港鐵巴士 K51 直接停靠總站站位
     terminusMtrK51: [
-      { stopId: "K51-D055", dest: "富泰（經屯門／兆康站）" },
-      { stopId: "K51-U205", dest: "大欖" }
+      { stopId: "K51-D055", dest: "富泰（經屯門／兆康站）", destEn: "Fu Tai (via Tuen Mun / Siu Hong)" },
+      { stopId: "K51-U205", dest: "大欖", destEn: "Tai Lam" }
     ]
   }
 };

@@ -33,13 +33,19 @@ Assert-Equal (Normalize-DashboardUrl -RawUrl "file:///C:/Windows/win.ini" -Defau
 Assert-Equal (Normalize-DashboardUrl -RawUrl 'https://example.com/?a="bad"' -DefaultUrl $defaultUrl) "" "Rejects URL containing double quote"
 Assert-Equal (Normalize-DashboardUrl -RawUrl "https://example.com/`r`n--evil" -DefaultUrl $defaultUrl) "" "Rejects URL containing newline"
 
-# 2. Helper: build board URL from raw CSV link or full board URL
+# 2. Helper: build board URL from raw CSV link, Apps Script /exec URL, or full board URL
 $csvLink = "https://docs.google.com/spreadsheets/d/e/2PACX-1vTEST/pub?gid=0&single=true&output=csv"
 $builtFromCsv = Build-BoardUrlFromInput -RawInput $csvLink -BaseBoardUrl $defaultUrl
 Assert-True ($builtFromCsv.StartsWith("https://melgo24.github.io/hin-ai-apps/office-event-board/?sheet=")) "Auto-wraps Google Sheets CSV link into board ?sheet= URL"
 Assert-True ($builtFromCsv.Contains("2PACX-1vTEST")) "Preserves sheet identifier inside encoded ?sheet= URL"
+$apiLink = "https://script.google.com/macros/s/AKfycb1234567890abcdef/exec"
+$builtFromApi = Build-BoardUrlFromInput -RawInput $apiLink -BaseBoardUrl $defaultUrl
+Assert-True ($builtFromApi.StartsWith("https://melgo24.github.io/hin-ai-apps/office-event-board/?api=")) "Auto-wraps Apps Script /exec link into board ?api= URL"
+Assert-True ($builtFromApi.Contains("AKfycb1234567890abcdef")) "Preserves script deployment ID inside encoded ?api= URL"
 $builtDirect = Build-BoardUrlFromInput -RawInput "https://melgo24.github.io/hin-ai-apps/office-event-board/?sheet=xyz" -BaseBoardUrl $defaultUrl
 Assert-Equal $builtDirect "https://melgo24.github.io/hin-ai-apps/office-event-board/?sheet=xyz" "Passes full board URL through untouched"
+$builtDirectApi = Build-BoardUrlFromInput -RawInput "https://melgo24.github.io/hin-ai-apps/office-event-board/?api=https%3A%2F%2Fscript.google.com%2Fmacros%2Fs%2FABC%2Fexec" -BaseBoardUrl $defaultUrl
+Assert-Equal $builtDirectApi "https://melgo24.github.io/hin-ai-apps/office-event-board/?api=https%3A%2F%2Fscript.google.com%2Fmacros%2Fs%2FABC%2Fexec" "Passes full ?api= board URL through untouched"
 
 # 3. Target screen selection (prefer non-primary Monitor 2)
 $singleScreen = @(

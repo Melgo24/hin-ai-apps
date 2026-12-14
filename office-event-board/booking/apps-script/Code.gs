@@ -18,12 +18,17 @@ var BOOKING_HEADERS = [
   "預約編號", "活動群組編號", "活動名稱", "活動室", "日期",
   "開始時間", "結束時間", "負責同事", "分類", "總名額",
   "已報名", "海報連結", "報名連結", "簡介", "上活動看板",
-  "狀態", "備註", "更新時間", "海報資料夾"
+  "狀態", "備註", "更新時間", "海報資料夾",
+  "英文活動名稱", "英文地點", "英文簡介"
 ];
 
 var BOARD_HEADERS = [
   "活動名稱", "日期", "時間", "地點", "分類",
   "總名額", "已報名", "海報連結", "報名連結", "簡介", "顯示"
+];
+
+var BOARD_EN_HEADERS = [
+  "英文活動名稱", "英文地點", "英文簡介"
 ];
 
 var FEEDBACK_HEADERS = [
@@ -33,7 +38,9 @@ var FEEDBACK_HEADERS = [
 var DEFAULT_ROOMS = ["東華服務站(3座地下)", "東華三院社區中心(3座地下)"];
 var DEFAULT_CATEGORIES = ["社區活動", "工作坊", "健康生活", "講座", "節日活動", "內部會議", "其他"];
 var DEFAULT_BOARD_TITLE = "青發街簡約公屋活動公佈欄";
+var DEFAULT_BOARD_TITLE_EN = "Ching Fat Street Light Public Housing Event Board";
 var DEFAULT_BUS_STOP_NAME = "青發街簡約公屋總站";
+var DEFAULT_BUS_STOP_NAME_EN = "Ching Fat Street LPH Bus Terminus";
 var BOARD_SYNC_COL = 12; // Column L: trailing sync marker ignored by Event Dashboard CSV parser
 var BOARD_SYNC_HEADER = "系統同步編號";
 var BOARD_SYNC_PREFIX = "SYS:";
@@ -87,6 +94,69 @@ function getDashboardSheet_(ss) {
   return ss.insertSheet(SHEET_BOARD);
 }
 
+function ensureBoardBilingualCols_(boardSheet) {
+  ensureSheetColumns_(boardSheet, BOARD_SYNC_COL + BOARD_EN_HEADERS.length);
+  var lastRow = boardSheet.getLastRow();
+  var lastCol = Math.max(BOARD_SYNC_COL, boardSheet.getLastColumn());
+  var curHdr = lastRow >= 1
+    ? boardSheet.getRange(1, 1, 1, lastCol).getValues()[0].map(function (h) { return String(h || "").trim(); })
+    : [];
+
+  var findHeaderIdx = function (name) {
+    for (var i = 0; i < curHdr.length; i++) {
+      if (curHdr[i] === name) return i;
+    }
+    return -1;
+  };
+
+  var nextFreeIdx = BOARD_SYNC_COL;
+  while (nextFreeIdx < curHdr.length && curHdr[nextFreeIdx] !== "" && BOARD_EN_HEADERS.indexOf(curHdr[nextFreeIdx]) === -1) {
+    nextFreeIdx++;
+  }
+
+  var allocIdx = function (name) {
+    var existing = findHeaderIdx(name);
+    if (existing >= 0) return existing;
+    while (nextFreeIdx < curHdr.length && curHdr[nextFreeIdx] !== "") {
+      nextFreeIdx++;
+    }
+    var targetIdx = nextFreeIdx;
+    curHdr[targetIdx] = name;
+    nextFreeIdx++;
+    return targetIdx;
+  };
+
+  var titleIdx = allocIdx(BOARD_EN_HEADERS[0]);
+  var locIdx = allocIdx(BOARD_EN_HEADERS[1]);
+  var summaryIdx = allocIdx(BOARD_EN_HEADERS[2]);
+  var totalCols = Math.max(BOARD_SYNC_COL, titleIdx + 1, locIdx + 1, summaryIdx + 1);
+  ensureSheetColumns_(boardSheet, totalCols);
+
+  if (lastRow >= 1) {
+    var colsToWrite = [
+      { idx: titleIdx, name: BOARD_EN_HEADERS[0] },
+      { idx: locIdx, name: BOARD_EN_HEADERS[1] },
+      { idx: summaryIdx, name: BOARD_EN_HEADERS[2] }
+    ];
+    for (var c = 0; c < colsToWrite.length; c++) {
+      var cell = boardSheet.getRange(1, colsToWrite[c].idx + 1);
+      if (String(cell.getValue() || "").trim() !== colsToWrite[c].name) {
+        cell.setValue(colsToWrite[c].name);
+        cell.setFontWeight("bold");
+        cell.setBackground("#0F766E");
+        cell.setFontColor("#FFFFFF");
+      }
+    }
+  }
+
+  return {
+    titleIdx: titleIdx,
+    locIdx: locIdx,
+    summaryIdx: summaryIdx,
+    totalCols: totalCols
+  };
+}
+
 function setupWorkbook() {
   var ss = SpreadsheetApp.getActiveSpreadsheet();
 
@@ -94,7 +164,8 @@ function setupWorkbook() {
   var boardSheet = getDashboardSheet_(ss);
   ensureSheetColumns_(boardSheet, BOARD_SYNC_COL);
   if (boardSheet.getLastRow() === 0) {
-    var initHeaders = BOARD_HEADERS.concat([BOARD_SYNC_HEADER]);
+    var initHeaders = BOARD_HEADERS.concat([BOARD_SYNC_HEADER]).concat(BOARD_EN_HEADERS);
+    ensureSheetColumns_(boardSheet, initHeaders.length);
     boardSheet.getRange(1, 1, 1, initHeaders.length).setValues([initHeaders]);
     styleHeaderRow_(boardSheet, initHeaders.length, "#0F766E");
     boardSheet.setFrozenRows(1);
@@ -103,6 +174,7 @@ function setupWorkbook() {
     if (!syncHdr) {
       boardSheet.getRange(1, BOARD_SYNC_COL).setValue(BOARD_SYNC_HEADER);
     }
+    ensureBoardBilingualCols_(boardSheet);
   }
 
   // 2. 活動室預約
@@ -127,13 +199,15 @@ function setupWorkbook() {
       bookingSheet.getRange(2, 5, 500, 3).setNumberFormat("@");
     } catch (e) {}
   } else {
-    var col19Hdr = String(bookingSheet.getRange(1, 19).getValue() || "").trim();
-    if (!col19Hdr) {
-      var c19 = bookingSheet.getRange(1, 19);
-      c19.setValue("海報資料夾");
-      c19.setFontWeight("bold");
-      c19.setBackground("#1E3A5F");
-      c19.setFontColor("#FFFFFF");
+    for (var bhCol = 19; bhCol <= BOOKING_HEADERS.length; bhCol++) {
+      var curHdrVal = String(bookingSheet.getRange(1, bhCol).getValue() || "").trim();
+      if (!curHdrVal) {
+        var hdrCell = bookingSheet.getRange(1, bhCol);
+        hdrCell.setValue(BOOKING_HEADERS[bhCol - 1]);
+        hdrCell.setFontWeight("bold");
+        hdrCell.setBackground("#1E3A5F");
+        hdrCell.setFontColor("#FFFFFF");
+      }
     }
   }
 
@@ -156,7 +230,10 @@ function setupWorkbook() {
       ["看板即時狀態文字", "", "例如：會議進行中，如有查詢請稍候（可於預約系統「📢 看板狀態」即時修改）"],
       ["看板即時狀態樣式", "busy", "可選：busy（橙）/ alert（紅）/ open（綠）/ info（藍）"],
       ["看板即時狀態更新時間", "", "系統自動紀錄最後更新狀態時間"],
-      ["使用提示", "請確保本試算表共用權限為「受限制」，只將第 1 個活動看板分頁「發佈到網絡 (CSV)」！", "已報名人數請於活動室預約第 K 欄填純數字公式（如 =COUNTA(...) 或 =IMPORTRANGE(...)）"]
+      ["使用提示", "請確保本試算表共用權限為「受限制」，只將第 1 個活動看板分頁「發佈到網絡 (CSV)」！", "已報名人數請於活動室預約第 K 欄填純數字公式（如 =COUNTA(...) 或 =IMPORTRANGE(...)）"],
+      ["活動看板英文標題", DEFAULT_BOARD_TITLE_EN, "雙語或英文模式下活動看板頂部英文標題"],
+      ["實時巴士站英文名稱", DEFAULT_BUS_STOP_NAME_EN, "雙語或英文模式下實時巴士專區英文站名"],
+      ["看板即時狀態英文", "", "留空時由 Google 試算表公式自動翻譯上方中文即時狀態"]
     ];
     settingsSheet.getRange(1, 1, defaultRows.length, 3).setValues(defaultRows);
     styleHeaderRow_(settingsSheet, 3, "#334155");
@@ -178,6 +255,9 @@ function setupWorkbook() {
     var hasStatusTextSetting = false;
     var hasStatusToneSetting = false;
     var hasStatusTimeSetting = false;
+    var hasBoardTitleEnSetting = false;
+    var hasBusStopEnSetting = false;
+    var hasStatusTextEnSetting = false;
     for (var sk = 0; sk < existingSettingKeys.length; sk++) {
       var kTxt = String(existingSettingKeys[sk][0] || "");
       if (kTxt.indexOf("海報主資料夾") !== -1) hasPosterSetting = true;
@@ -188,6 +268,9 @@ function setupWorkbook() {
       if (kTxt.indexOf("看板即時狀態文字") !== -1) hasStatusTextSetting = true;
       if (kTxt.indexOf("看板即時狀態樣式") !== -1) hasStatusToneSetting = true;
       if (kTxt.indexOf("看板即時狀態更新時間") !== -1) hasStatusTimeSetting = true;
+      if (kTxt.indexOf("活動看板英文標題") !== -1) hasBoardTitleEnSetting = true;
+      if (kTxt.indexOf("實時巴士站英文名稱") !== -1) hasBusStopEnSetting = true;
+      if (kTxt.indexOf("看板即時狀態英文") !== -1) hasStatusTextEnSetting = true;
     }
     if (!hasPosterSetting) {
       settingsSheet.appendRow([
@@ -243,6 +326,27 @@ function setupWorkbook() {
         "看板即時狀態更新時間",
         "",
         "系統自動紀錄最後更新狀態時間"
+      ]);
+    }
+    if (!hasBoardTitleEnSetting) {
+      settingsSheet.appendRow([
+        "活動看板英文標題",
+        DEFAULT_BOARD_TITLE_EN,
+        "雙語或英文模式下活動看板頂部英文標題"
+      ]);
+    }
+    if (!hasBusStopEnSetting) {
+      settingsSheet.appendRow([
+        "實時巴士站英文名稱",
+        DEFAULT_BUS_STOP_NAME_EN,
+        "雙語或英文模式下實時巴士專區英文站名"
+      ]);
+    }
+    if (!hasStatusTextEnSetting) {
+      settingsSheet.appendRow([
+        "看板即時狀態英文",
+        "",
+        "留空時由 Google 試算表公式自動翻譯上方中文即時狀態"
       ]);
     }
   }
@@ -330,9 +434,10 @@ function upsertSettingRow_(ss, matchKeywords, defaultLabel, value, defaultDesc) 
   }
   if (updatedRowIdx > 0) {
     setSheet.getRange(updatedRowIdx, 2).setValue(value);
-  } else {
-    setSheet.appendRow([defaultLabel, value, defaultDesc || ""]);
+    return updatedRowIdx;
   }
+  setSheet.appendRow([defaultLabel, value, defaultDesc || ""]);
+  return setSheet.getLastRow();
 }
 
 function styleHeaderRow_(sheet, colCount, bgHex) {
@@ -459,8 +564,11 @@ function readSettings_() {
       posterRootFolderId: "",
       boardCsvUrl: "",
       boardTitle: DEFAULT_BOARD_TITLE,
+      boardTitleEn: DEFAULT_BOARD_TITLE_EN,
       busStopName: DEFAULT_BUS_STOP_NAME,
+      busStopNameEn: DEFAULT_BUS_STOP_NAME_EN,
       boardStatusText: "",
+      boardStatusTextEn: "",
       boardStatusTone: "busy",
       boardStatusUpdatedAt: ""
     };
@@ -474,8 +582,11 @@ function readSettings_() {
   var posterRootFolderId = "";
   var boardCsvUrl = "";
   var boardTitle = DEFAULT_BOARD_TITLE;
+  var boardTitleEn = DEFAULT_BOARD_TITLE_EN;
   var busStopName = DEFAULT_BUS_STOP_NAME;
+  var busStopNameEn = DEFAULT_BUS_STOP_NAME_EN;
   var boardStatusText = "";
+  var boardStatusTextEn = "";
   var boardStatusTone = "busy";
   var boardStatusUpdatedAt = "";
 
@@ -498,10 +609,16 @@ function readSettings_() {
       boardCsvUrl = normalizeBoardCsvSetting_(v);
     } else if (key.indexOf("活動看板真實標題") !== -1 && v) {
       boardTitle = v;
+    } else if (key.indexOf("活動看板英文標題") !== -1 && v) {
+      boardTitleEn = v;
     } else if (key.indexOf("實時巴士站顯示名稱") !== -1 && v) {
       busStopName = v;
+    } else if (key.indexOf("實時巴士站英文名稱") !== -1 && v) {
+      busStopNameEn = v;
     } else if (key.indexOf("看板即時狀態文字") !== -1) {
       boardStatusText = v;
+    } else if (key.indexOf("看板即時狀態英文") !== -1) {
+      boardStatusTextEn = v;
     } else if (key.indexOf("看板即時狀態樣式") !== -1 && v) {
       boardStatusTone = v;
     } else if (key.indexOf("看板即時狀態更新時間") !== -1) {
@@ -516,8 +633,11 @@ function readSettings_() {
     posterRootFolderId: posterRootFolderId,
     boardCsvUrl: boardCsvUrl,
     boardTitle: boardTitle,
+    boardTitleEn: boardTitleEn,
     busStopName: busStopName,
+    busStopNameEn: busStopNameEn,
     boardStatusText: boardStatusText,
+    boardStatusTextEn: boardStatusTextEn,
     boardStatusTone: boardStatusTone,
     boardStatusUpdatedAt: boardStatusUpdatedAt
   };
@@ -551,7 +671,9 @@ function readBookings_() {
       id: id || ("ROW-" + (i + 2)),
       groupId: String(r[1] || "").trim() || id || ("ROW-" + (i + 2)),
       title: title,
+      titleEn: String(r[19] || "").trim(),
       room: String(r[3] || "").trim(),
+      locationEn: String(r[20] || "").trim(),
       date: formatDateCell_(r[4], d[4], tz),
       startTime: formatTimeCell_(r[5], d[5], tz),
       endTime: formatTimeCell_(r[6], d[6], tz),
@@ -563,6 +685,7 @@ function readBookings_() {
       posterUrl: String(r[11] || "").trim(),
       regUrl: String(r[12] || "").trim(),
       summary: String(r[13] || "").trim(),
+      summaryEn: String(r[21] || "").trim(),
       publishToBoard: String(r[14] || "").trim() === "是",
       status: String(r[15] || "").trim() || "已確認",
       note: String(r[16] || "").trim(),
@@ -625,7 +748,9 @@ function isSystemSyncMarker_(marker, knownGroupMap) {
 function syncDashboardSheet() {
   var ss = SpreadsheetApp.getActiveSpreadsheet();
   var boardSheet = getDashboardSheet_(ss);
-  ensureSheetColumns_(boardSheet, BOARD_SYNC_COL);
+  var enCols = ensureBoardBilingualCols_(boardSheet);
+  var outWidth = Math.max(BOARD_SYNC_COL, enCols.totalCols);
+  ensureSheetColumns_(boardSheet, outWidth);
 
   var allBookings = readBookings_();
   var knownGroupMap = {};
@@ -711,7 +836,8 @@ function syncDashboardSheet() {
 
     entries.push({
       sortKey: lead.date + "_" + lead.startTime,
-      row: [
+      lead: lead,
+      core: [
         sanitizeText_(lead.title),
         dateCell,
         timeCell,
@@ -732,12 +858,11 @@ function syncDashboardSheet() {
     return x.sortKey.localeCompare(y.sortKey);
   });
 
-  var fullHeader = BOARD_HEADERS.concat([BOARD_SYNC_HEADER]);
   var manualRows = [];
   var oldLastRow = boardSheet.getLastRow();
 
   if (oldLastRow >= 2) {
-    var existingRange = boardSheet.getRange(2, 1, oldLastRow - 1, BOARD_SYNC_COL);
+    var existingRange = boardSheet.getRange(2, 1, oldLastRow - 1, outWidth);
     var existingVals = existingRange.getValues();
     var existingFormulas = (typeof existingRange.getFormulas === "function") ? existingRange.getFormulas() : null;
 
@@ -750,7 +875,7 @@ function syncDashboardSheet() {
         continue;
       }
       var preserved = [];
-      for (var colIdx = 0; colIdx < BOARD_SYNC_COL; colIdx++) {
+      for (var colIdx = 0; colIdx < outWidth; colIdx++) {
         var fStr = existingFormulas && existingFormulas[m] ? existingFormulas[m][colIdx] : "";
         preserved.push(fStr ? fStr : rowVals[colIdx]);
       }
@@ -758,23 +883,50 @@ function syncDashboardSheet() {
     }
   }
 
-  var headerRow = fullHeader;
+  var headerRow = [];
+  for (var hPad = 0; hPad < outWidth; hPad++) headerRow.push("");
+  for (var bh = 0; bh < BOARD_HEADERS.length; bh++) headerRow[bh] = BOARD_HEADERS[bh];
+  headerRow[BOARD_SYNC_COL - 1] = BOARD_SYNC_HEADER;
   if (oldLastRow >= 1) {
-    var curHdr = boardSheet.getRange(1, 1, 1, BOARD_SYNC_COL).getValues()[0];
+    var curHdr = boardSheet.getRange(1, 1, 1, outWidth).getValues()[0];
     if (String(curHdr[0] || "").trim() === "活動名稱") {
-      headerRow = curHdr.slice(0, BOARD_SYNC_COL);
+      for (var hi = 0; hi < outWidth; hi++) {
+        if (String(curHdr[hi] || "").trim()) headerRow[hi] = curHdr[hi];
+      }
       if (!String(headerRow[BOARD_SYNC_COL - 1] || "").trim()) {
         headerRow[BOARD_SYNC_COL - 1] = BOARD_SYNC_HEADER;
       }
     }
   }
+  headerRow[enCols.titleIdx] = BOARD_EN_HEADERS[0];
+  headerRow[enCols.locIdx] = BOARD_EN_HEADERS[1];
+  headerRow[enCols.summaryIdx] = BOARD_EN_HEADERS[2];
 
-  var outRows = [headerRow].concat(manualRows).concat(entries.map(function (e) { return e.row; }));
-  boardSheet.getRange(1, 1, outRows.length, BOARD_SYNC_COL).setValues(outRows);
-  if (oldLastRow > outRows.length) {
-    boardSheet.getRange(outRows.length + 1, 1, oldLastRow - outRows.length, BOARD_SYNC_COL).clearContent();
+  var syncedOutRows = [];
+  for (var eIdx = 0; eIdx < entries.length; eIdx++) {
+    var ent = entries[eIdx];
+    var rowNum = 1 + manualRows.length + eIdx + 1;
+    var rowArr = [];
+    for (var pad = 0; pad < outWidth; pad++) rowArr.push("");
+    for (var ci = 0; ci < ent.core.length; ci++) rowArr[ci] = ent.core[ci];
+    rowArr[enCols.titleIdx] = ent.lead.titleEn
+      ? sanitizeText_(ent.lead.titleEn)
+      : '=IF(A' + rowNum + '="","",GOOGLETRANSLATE(A' + rowNum + ',"zh-TW","en"))';
+    rowArr[enCols.locIdx] = ent.lead.locationEn
+      ? sanitizeText_(ent.lead.locationEn)
+      : '=IF(D' + rowNum + '="","",GOOGLETRANSLATE(D' + rowNum + ',"zh-TW","en"))';
+    rowArr[enCols.summaryIdx] = ent.lead.summaryEn
+      ? sanitizeText_(ent.lead.summaryEn)
+      : '=IF(J' + rowNum + '="","",GOOGLETRANSLATE(J' + rowNum + ',"zh-TW","en"))';
+    syncedOutRows.push(rowArr);
   }
-  styleHeaderRow_(boardSheet, BOARD_SYNC_COL, "#0F766E");
+
+  var outRows = [headerRow].concat(manualRows).concat(syncedOutRows);
+  boardSheet.getRange(1, 1, outRows.length, outWidth).setValues(outRows);
+  if (oldLastRow > outRows.length) {
+    boardSheet.getRange(outRows.length + 1, 1, oldLastRow - outRows.length, outWidth).clearContent();
+  }
+  styleHeaderRow_(boardSheet, outWidth, "#0F766E");
   boardSheet.setFrozenRows(1);
   SpreadsheetApp.flush();
 }
@@ -1138,8 +1290,8 @@ function importExistingBoardRoomEventsInternal_(ss, includeAllVenues) {
     return { ok: true, importedEvents: 0, importedSessions: 0, skippedAlreadySynced: 0, skippedNonRoom: 0 };
   }
 
-  ensureSheetColumns_(boardSheet, BOARD_SYNC_COL);
-  var readCols = Math.max(BOARD_SYNC_COL, boardSheet.getLastColumn());
+  var enCols = ensureBoardBilingualCols_(boardSheet);
+  var readCols = Math.max(BOARD_SYNC_COL, enCols.totalCols, boardSheet.getLastColumn());
   var rawVals = boardSheet.getRange(2, 1, lastRow - 1, readCols).getValues();
   var dispVals = (typeof boardSheet.getRange(2, 1, lastRow - 1, readCols).getDisplayValues === "function")
     ? boardSheet.getRange(2, 1, lastRow - 1, readCols).getDisplayValues()
@@ -1197,6 +1349,9 @@ function importExistingBoardRoomEventsInternal_(ss, includeAllVenues) {
     var posterUrl = sanitizeSafeUrl_(dRow[7] || r[7]);
     var regUrl = sanitizeSafeUrl_(dRow[8] || r[8]);
     var summary = sanitizeText_(dRow[9] || r[9]);
+    var impTitleEn = sanitizeText_(dRow[enCols.titleIdx] || r[enCols.titleIdx]);
+    var impLocEn = sanitizeText_(dRow[enCols.locIdx] || r[enCols.locIdx]);
+    var impSummaryEn = sanitizeText_(dRow[enCols.summaryIdx] || r[enCols.summaryIdx]);
 
     var groupId = makeId_("GRP");
     for (var s = 0; s < parsedSessions.length; s++) {
@@ -1221,7 +1376,10 @@ function importExistingBoardRoomEventsInternal_(ss, includeAllVenues) {
         "已確認",
         sanitizeText_(sess.note),
         nowStamp,
-        ""
+        "",
+        impTitleEn,
+        impLocEn,
+        impSummaryEn
       ]);
       importedSessions++;
     }
@@ -1310,7 +1468,9 @@ function stripInternalFields_(bookings) {
       id: b.id,
       groupId: b.groupId,
       title: b.title,
+      titleEn: b.titleEn || "",
       room: b.room,
+      locationEn: b.locationEn || "",
       date: b.date,
       startTime: b.startTime,
       endTime: b.endTime,
@@ -1323,6 +1483,7 @@ function stripInternalFields_(bookings) {
       posterFolderUrl: b.posterFolderUrl || "",
       regUrl: b.regUrl,
       summary: b.summary,
+      summaryEn: b.summaryEn || "",
       publishToBoard: b.publishToBoard,
       status: b.status,
       note: b.note,
@@ -1402,7 +1563,8 @@ function doPost(e) {
       var boardSheet = getDashboardSheet_(ss);
       var boardRows = [];
       if (boardSheet && boardSheet.getLastRow() >= 1) {
-        var bRange = boardSheet.getRange(1, 1, boardSheet.getLastRow(), BOARD_HEADERS.length);
+        var readBoardCols = Math.max(BOARD_HEADERS.length, Math.min(20, boardSheet.getLastColumn() || BOARD_HEADERS.length));
+        var bRange = boardSheet.getRange(1, 1, boardSheet.getLastRow(), readBoardCols);
         boardRows = (typeof bRange.getDisplayValues === "function") ? bRange.getDisplayValues() : bRange.getValues();
       }
       return jsonResponse_({
@@ -1410,9 +1572,12 @@ function doPost(e) {
         locked: false,
         config: {
           boardTitle: settings.boardTitle || DEFAULT_BOARD_TITLE,
+          boardTitleEn: settings.boardTitleEn || DEFAULT_BOARD_TITLE_EN,
           busStopName: settings.busStopName || DEFAULT_BUS_STOP_NAME,
+          busStopNameEn: settings.busStopNameEn || DEFAULT_BUS_STOP_NAME_EN,
           boardStatus: {
             text: settings.boardStatusText || "",
+            textEn: settings.boardStatusTextEn || "",
             tone: settings.boardStatusTone || "busy",
             updatedAt: settings.boardStatusUpdatedAt || ""
           }
@@ -1436,8 +1601,10 @@ function doPost(e) {
           posterDriveEnabled: Boolean(settings.posterRootFolderId),
           boardCsvUrl: settings.boardCsvUrl || "",
           boardTitle: settings.boardTitle || DEFAULT_BOARD_TITLE,
+          boardTitleEn: settings.boardTitleEn || DEFAULT_BOARD_TITLE_EN,
           boardStatus: {
             text: settings.boardStatusText || "",
+            textEn: settings.boardStatusTextEn || "",
             tone: settings.boardStatusTone || "busy",
             updatedAt: settings.boardStatusUpdatedAt || ""
           }
@@ -1448,19 +1615,32 @@ function doPost(e) {
 
     if (action === "saveboardstatus") {
       var statusText = sanitizeText_(req.text);
+      var statusTextEnManual = sanitizeText_(req.textEn);
       var rawTone = String(req.tone || "busy").trim().toLowerCase();
       var allowedTones = ["busy", "alert", "open", "info"];
       var statusTone = allowedTones.indexOf(rawTone) !== -1 ? rawTone : "busy";
       var statusUpdatedAt = statusText ? Utilities.formatDate(new Date(), tz, "yyyy-MM-dd HH:mm") : "";
 
-      upsertSettingRow_(ss, ["看板即時狀態文字"], "看板即時狀態文字", statusText, "例如：會議進行中，如有查詢請稍候");
+      var statusRowNum = upsertSettingRow_(ss, ["看板即時狀態文字"], "看板即時狀態文字", statusText, "例如：會議進行中，如有查詢請稍候");
+      var statusEnVal = !statusText
+        ? ""
+        : (statusTextEnManual || ('=IF(B' + statusRowNum + '="","",GOOGLETRANSLATE(B' + statusRowNum + ',"zh-TW","en"))'));
+      var statusEnRowNum = upsertSettingRow_(ss, ["看板即時狀態英文"], "看板即時狀態英文", statusEnVal, "留空時由 Google 試算表公式自動翻譯上方中文即時狀態");
       upsertSettingRow_(ss, ["看板即時狀態樣式"], "看板即時狀態樣式", statusTone, "可選：busy（橙）/ alert（紅）/ open（綠）/ info（藍）");
       upsertSettingRow_(ss, ["看板即時狀態更新時間"], "看板即時狀態更新時間", statusUpdatedAt, "系統自動紀錄最後更新狀態時間");
+      SpreadsheetApp.flush();
+      var setSheetRead = ss.getSheetByName(SHEET_SETTINGS);
+      var statusTextEnDisplay = "";
+      if (setSheetRead && statusEnRowNum > 0) {
+        var enCell = setSheetRead.getRange(statusEnRowNum, 2);
+        statusTextEnDisplay = String((typeof enCell.getDisplayValue === "function") ? enCell.getDisplayValue() : enCell.getValue() || "").trim();
+      }
 
       return jsonResponse_({
         ok: true,
         boardStatus: {
           text: statusText,
+          textEn: statusTextEnDisplay,
           tone: statusTone,
           updatedAt: statusUpdatedAt
         }
@@ -1610,6 +1790,10 @@ function doPost(e) {
         }
       }
 
+      var cTitleEn = sanitizeText_(p.titleEn || "");
+      var cLocEn = sanitizeText_(p.locationEn || "");
+      var cSummaryEn = sanitizeText_(p.summaryEn || "");
+
       for (var k = 0; k < normalized.length; k++) {
         var item = normalized[k];
         var bkId = makeId_("BK", tz) + "-" + (k + 1);
@@ -1633,7 +1817,10 @@ function doPost(e) {
           "已確認",
           item.note,
           nowStamp,
-          posterFolderUrl
+          posterFolderUrl,
+          cTitleEn,
+          cLocEn,
+          cSummaryEn
         ]);
       }
 
@@ -1693,6 +1880,9 @@ function doPost(e) {
       var uPoster = up.posterUrl !== undefined ? sanitizeSafeUrl_(up.posterUrl) : sanitizeSafeUrl_(found.posterUrl);
       var uRegUrl = up.regUrl !== undefined ? sanitizeSafeUrl_(up.regUrl) : sanitizeSafeUrl_(found.regUrl);
       var uSummary = up.summary !== undefined ? sanitizeText_(up.summary) : sanitizeText_(found.summary);
+      var uTitleEn = up.titleEn !== undefined ? sanitizeText_(up.titleEn) : sanitizeText_(found.titleEn || "");
+      var uLocEn = up.locationEn !== undefined ? sanitizeText_(up.locationEn) : sanitizeText_(found.locationEn || "");
+      var uSummaryEn = up.summaryEn !== undefined ? sanitizeText_(up.summaryEn) : sanitizeText_(found.summaryEn || "");
 
       // Preserve live Google Sheet count formula in col K (已報名) unless manually edited with no formula
       var regRange = bookingSheet.getRange(found.rowNumber, 11);
@@ -1744,7 +1934,10 @@ function doPost(e) {
         uStatus,
         up.note !== undefined ? sanitizeText_(up.note) : sanitizeText_(found.note),
         nowStamp,
-        uPosterFolder
+        uPosterFolder,
+        uTitleEn,
+        uLocEn,
+        uSummaryEn
       ];
 
       bookingSheet.getRange(found.rowNumber, 1, 1, BOOKING_HEADERS.length).setValues([updatedRow]);
@@ -1779,7 +1972,10 @@ function doPost(e) {
             sib.status,
             sanitizeText_(sib.note),
             nowStamp,
-            uPosterFolder || sib.posterFolderUrl || ""
+            uPosterFolder || sib.posterFolderUrl || "",
+            uTitleEn,
+            uLocEn,
+            uSummaryEn
           ];
           bookingSheet.getRange(sib.rowNumber, 1, 1, BOOKING_HEADERS.length).setValues([sibRow]);
           bookingSheet.getRange(sib.rowNumber, 5, 1, 3).setNumberFormat("@");
@@ -1881,6 +2077,9 @@ function doPost(e) {
       var gPoster = gp.posterUrl !== undefined ? sanitizeSafeUrl_(gp.posterUrl) : sanitizeSafeUrl_(groupRows[0].posterUrl);
       var gRegUrl = gp.regUrl !== undefined ? sanitizeSafeUrl_(gp.regUrl) : sanitizeSafeUrl_(groupRows[0].regUrl);
       var gSummary = gp.summary !== undefined ? sanitizeText_(gp.summary) : sanitizeText_(groupRows[0].summary);
+      var gTitleEn = gp.titleEn !== undefined ? sanitizeText_(gp.titleEn) : sanitizeText_(groupRows[0].titleEn || "");
+      var gLocEn = gp.locationEn !== undefined ? sanitizeText_(gp.locationEn) : sanitizeText_(groupRows[0].locationEn || "");
+      var gSummaryEn = gp.summaryEn !== undefined ? sanitizeText_(gp.summaryEn) : sanitizeText_(groupRows[0].summaryEn || "");
 
       var groupById = {};
       var formulaByRowId = {};
@@ -1973,7 +2172,10 @@ function doPost(e) {
             "已確認",
             sessItem.note,
             nowStamp,
-            gPosterFolder || matchedRow.posterFolderUrl || ""
+            gPosterFolder || matchedRow.posterFolderUrl || "",
+            gTitleEn,
+            gLocEn,
+            gSummaryEn
           ];
           bookingSheet.getRange(matchedRow.rowNumber, 1, 1, BOOKING_HEADERS.length).setValues([updGroupRow]);
           bookingSheet.getRange(matchedRow.rowNumber, 5, 1, 3).setNumberFormat("@");
@@ -1998,7 +2200,10 @@ function doPost(e) {
             "已確認",
             sessItem.note,
             nowStamp,
-            gPosterFolder
+            gPosterFolder,
+            gTitleEn,
+            gLocEn,
+            gSummaryEn
           ]);
         }
       }

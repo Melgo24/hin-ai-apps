@@ -902,3 +902,100 @@ test("Apps Script Code.gs: feedback box, boardStatus, and boardData obey Team PI
   );
   assert.equal(okSeparateBoard.ok, true);
 });
+
+test("Apps Script Code.gs: bilingual EN columns write manual text or auto =GOOGLETRANSLATE() formulas & boardStatus EN fallback", () => {
+  const ROOM_1 = "東華服務站(3座地下)";
+  const env = createMockSpreadsheetEnv([
+    ["活動名稱", "日期", "時間", "地點", "分類", "總名額", "已報名", "海報連結", "報名連結", "簡介", "顯示"]
+  ]);
+  const { sandbox, sheets } = env;
+  sandbox.setupWorkbook();
+
+  // Verify headers added to Tab 1 (cols M-O -> indices 12-14) and Bookings (22 cols)
+  assert.equal(sheets.get("工作表1")._data[0][12], "英文活動名稱");
+  assert.equal(sheets.get("工作表1")._data[0][13], "英文地點");
+  assert.equal(sheets.get("工作表1")._data[0][14], "英文簡介");
+  assert.equal(sheets.get("活動室預約")._data[0].length, 22);
+
+  // 1. Booking with blank EN fields -> writes Google Sheets =IF(..., GOOGLETRANSLATE(...)) formulas
+  const autoRes = parseResp(
+    sandbox.doPost({
+      postData: {
+        contents: JSON.stringify({
+          action: "create",
+          payload: {
+            title: "長者太極班",
+            staff: "職員甲",
+            category: "健康生活",
+            summary: "歡迎參加",
+            publishToBoard: true,
+            sessions: [{ room: ROOM_1, date: "2026-12-20", startTime: "09:00", endTime: "10:00" }]
+          }
+        })
+      }
+    })
+  );
+  assert.equal(autoRes.ok, true);
+  const tab1Row2 = sheets.get("工作表1")._data[1];
+  assert.ok(String(tab1Row2[12]).includes('GOOGLETRANSLATE(A2,"zh-TW","en")'));
+  assert.ok(String(tab1Row2[13]).includes('GOOGLETRANSLATE(D2,"zh-TW","en")'));
+  assert.ok(String(tab1Row2[14]).includes('GOOGLETRANSLATE(J2,"zh-TW","en")'));
+
+  // 2. Booking with manual EN fields -> writes exact staff English text instead of formula
+  const manualRes = parseResp(
+    sandbox.doPost({
+      postData: {
+        contents: JSON.stringify({
+          action: "create",
+          payload: {
+            title: "數碼防騙講座",
+            titleEn: "Digital Anti-Scam Seminar",
+            staff: "職員乙",
+            category: "講座",
+            locationEn: "TWGHs Community Hall",
+            summary: "保障長者財產安全",
+            summaryEn: "Protect seniors from phone scams.",
+            publishToBoard: true,
+            sessions: [{ room: ROOM_1, date: "2026-12-21", startTime: "14:00", endTime: "15:30" }]
+          }
+        })
+      }
+    })
+  );
+  assert.equal(manualRes.ok, true);
+  const tab1Row3 = sheets.get("工作表1")._data[2];
+  assert.equal(tab1Row3[12], "Digital Anti-Scam Seminar");
+  assert.equal(tab1Row3[13], "TWGHs Community Hall");
+  assert.equal(tab1Row3[14], "Protect seniors from phone scams.");
+
+  // 3. saveBoardStatus with blank textEn -> sets GOOGLETRANSLATE formula; manual textEn -> preserves text
+  const stAuto = parseResp(
+    sandbox.doPost({
+      postData: { contents: JSON.stringify({ action: "saveBoardStatus", text: "午膳時間，下午兩點繼續", tone: "busy" }) }
+    })
+  );
+  assert.equal(stAuto.ok, true);
+  assert.ok(stAuto.boardStatus.textEn.includes('GOOGLETRANSLATE('));
+
+  const stManual = parseResp(
+    sandbox.doPost({
+      postData: {
+        contents: JSON.stringify({
+          action: "saveBoardStatus",
+          text: "會議進行中",
+          textEn: "Meeting in progress",
+          tone: "busy"
+        })
+      }
+    })
+  );
+  assert.equal(stManual.ok, true);
+  assert.equal(stManual.boardStatus.textEn, "Meeting in progress");
+
+  const boardResp = parseResp(sandbox.doPost({ postData: { contents: JSON.stringify({ action: "boardData" }) } }));
+  assert.equal(boardResp.ok, true);
+  assert.equal(boardResp.config.boardTitleEn, "Ching Fat Street Light Public Housing Event Board");
+  assert.equal(boardResp.config.busStopNameEn, "Ching Fat Street LPH Bus Terminus");
+  assert.equal(boardResp.config.boardStatus.textEn, "Meeting in progress");
+  assert.equal(boardResp.boardRows[2][12], "Digital Anti-Scam Seminar");
+});

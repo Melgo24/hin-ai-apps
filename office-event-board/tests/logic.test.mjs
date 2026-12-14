@@ -303,3 +303,57 @@ test("buildQrSvgMarkup uses L error correction, 4-module ISO quiet zone (margin=
   assert.equal(capturedOpts.scalable, true);
   assert.ok(svg.includes('shape-rendering="crispEdges"'));
 });
+
+test("bilingual support: mapRowsToEvents parses EN cols without hijacking ZH cols, and weather/bus helpers emit EN fields", () => {
+  const csv = [
+    "活動名稱,日期,時間,地點,分類,總名額,已報名,海報連結,報名連結,簡介,顯示,英文活動名稱,英文地點,英文簡介",
+    '"社區健康檢查日","2026-12-20","10:00 - 12:00","社區中心","健康生活",40,12,https://example.com/p,https://example.com/r,"免費量血壓",是,"Community Health Check Day","Community Centre","Free BP screening"'
+  ].join("\n");
+
+  const events = logic.mapRowsToEvents(logic.parseCsv(csv));
+  assert.equal(events.length, 1);
+  assert.equal(events[0].title, "社區健康檢查日");
+  assert.equal(events[0].titleEn, "Community Health Check Day");
+  assert.equal(events[0].location, "社區中心");
+  assert.equal(events[0].locationEn, "Community Centre");
+  assert.equal(events[0].description, "免費量血壓");
+  assert.equal(events[0].descriptionEn, "Free BP screening");
+  assert.equal(logic.translateCategoryEn(events[0].category), "Wellness");
+
+  // Weather bilingual check
+  const wSum = logic.extractWeatherSummary(
+    { icon: [50], temperature: { data: [{ place: "屯門", value: 25 }] }, humidity: { data: [{ value: 65 }] } },
+    { weatherForecast: [{ forecastDate: "20261215", week: "星期二", ForecastIcon: 50, forecastMintemp: { value: 18 }, forecastMaxtemp: { value: 24 } }] },
+    { WTCPRE8: { name: "熱帶氣旋警告", type: "八號風球" } },
+    "屯門",
+    { WTCPRE8: { name: "Tropical Cyclone Warning", type: "Signal No. 8" } }
+  );
+  assert.equal(wSum.placeEn, "Tuen Mun");
+  assert.equal(wSum.descEn, "Sunny");
+  assert.deepEqual(wSum.warningsEn, ["Signal No. 8"]);
+  assert.equal(wSum.forecast[0].dayLabelEn, "Tmr");
+
+  // Bus bilingual check (KMB dest_en + MTR K51)
+  const nowMs = Date.parse("2026-12-07T10:00:00+08:00");
+  const kmb = logic.extractKmbRouteEta(
+    [{ route: "253", dir: "O", dest_tc: "屯門公路轉車站(循環線)", dest_en: "TUEN MUN ROAD BBI (CIRCULAR)", eta: "2026-12-07T10:04:00+08:00", rmk_tc: "", rmk_en: "Scheduled" }],
+    "253",
+    nowMs,
+    "全日循環線",
+    "即將開出",
+    "Daily Circular",
+    "Departing"
+  );
+  assert.equal(kmb.destEn, "Tuen Mun Road BBI (Circular)");
+  assert.equal(kmb.etas[0].textEn, "4m");
+  assert.equal(kmb.etas[0].rmkEn, "Scheduled");
+
+  const mtr = logic.extractMtrK51Eta(
+    { busStop: [{ busStopId: "K51-D055", bus: [{ arrivalTimeText: "即將到站/已離開" }, { arrivalTimeText: "9 分鐘" }] }] },
+    "K51-D055",
+    "富泰",
+    "Fu Tai"
+  );
+  assert.equal(mtr.destEn, "Fu Tai");
+  assert.deepEqual(mtr.etas.map((e) => e.textEn), ["Arriving", "9m"]);
+});

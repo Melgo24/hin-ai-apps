@@ -6,7 +6,7 @@
   <meta name="robots" content="noindex, nofollow" />
   <meta name="referrer" content="no-referrer" />
   <title>活動管理及場地預約系統</title>
-  <link rel="stylesheet" href="./booking.css?v=11" />
+  <link rel="stylesheet" href="./booking.css?v=12" />
 </head>
 <body>
   <div class="app-shell">
@@ -278,6 +278,23 @@
               <span>活動簡介（選填）</span>
               <textarea id="fSummary" class="input textarea" rows="2" placeholder="簡短介紹活動對象或注意事項..."></textarea>
             </label>
+            <details id="enFieldsDetails" class="en-fields-details field-span-2">
+              <summary>🌐 英文資訊（選填，留空由 Google 試算表自動翻譯）</summary>
+              <div class="en-fields-grid">
+                <label class="field">
+                  <span>英文活動名稱 (Title EN)</span>
+                  <input id="fTitleEn" class="input" type="text" placeholder="留空會自動翻譯中文名稱" />
+                </label>
+                <label class="field">
+                  <span>英文地點 (Location EN)</span>
+                  <input id="fLocationEn" class="input" type="text" placeholder="留空會自動翻譯場地名稱" />
+                </label>
+                <label class="field field-span-2">
+                  <span>英文簡介 (Summary EN)</span>
+                  <textarea id="fSummaryEn" class="input textarea" rows="2" placeholder="留空會自動翻譯中文簡介..."></textarea>
+                </label>
+              </div>
+            </details>
           </div>
         </div>
 
@@ -436,6 +453,10 @@
           <input id="bsText" class="input" type="text" maxlength="60" placeholder="例如：會議進行中，如有查詢請稍候" />
         </label>
         <label class="field">
+          <span>英文狀態文字（選填，留空由試算表自動翻譯）</span>
+          <input id="bsTextEn" class="input" type="text" maxlength="100" placeholder="e.g. Meeting in progress. Please wait for assistance." />
+        </label>
+        <label class="field">
           <span>醒目背景配色</span>
           <select id="bsTone" class="input">
             <option value="busy">🟠 暖橙提醒（會議／外出／稍候）</option>
@@ -459,8 +480,8 @@
   <!-- Toast notification -->
   <div id="toast" class="toast is-hidden" role="status" aria-live="polite"></div>
 
-  <script src="./config.js?v=11"></script>
-  <script src="./booking-logic.js?v=11"></script>
-  <script src="./booking-app.js?v=11"></script>
+  <script src="./config.js?v=12"></script>
+  <script src="./booking-logic.js?v=12"></script>
+  <script src="./booking-app.js?v=12"></script>
 </body>
 </html>

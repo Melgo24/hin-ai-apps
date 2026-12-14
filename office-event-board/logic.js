@@ -41,6 +41,97 @@
     93: "天氣寒冷"
   };
 
+  const HKO_DESC_EN = {
+    50: "Sunny",
+    51: "Sunny Periods",
+    52: "Sunny Intervals",
+    53: "Sunny & Showers",
+    54: "Sunny Intervals & Showers",
+    60: "Cloudy",
+    61: "Overcast",
+    62: "Light Rain",
+    63: "Rain",
+    64: "Heavy Rain",
+    65: "Thunderstorms",
+    70: "Fine",
+    71: "Fine",
+    72: "Fine",
+    73: "Fine",
+    74: "Fine",
+    75: "Fine",
+    76: "Mainly Cloudy",
+    77: "Mainly Fine",
+    80: "Windy",
+    81: "Dry",
+    82: "Humid",
+    83: "Fog",
+    84: "Mist",
+    85: "Haze",
+    90: "Hot",
+    91: "Warm",
+    92: "Cool",
+    93: "Cold"
+  };
+
+  const HKO_DISTRICT_EN = {
+    "屯門": "Tuen Mun",
+    "香港天文台": "HK Observatory",
+    "元朗公園": "Yuen Long",
+    "天水圍": "Tin Shui Wai",
+    "荃灣城門谷": "Tsuen Wan",
+    "沙田": "Sha Tin",
+    "大埔": "Tai Po",
+    "將軍澳": "Tseung Kwan O",
+    "黃大仙": "Wong Tai Sin",
+    "深水埗": "Sham Shui Po",
+    "赤鱲角": "Chek Lap Kok"
+  };
+
+  const CATEGORY_EN = {
+    "社區活動": "Community",
+    "工作坊": "Workshop",
+    "健康生活": "Wellness",
+    "講座": "Talk",
+    "節日活動": "Festival",
+    "內部會議": "Internal",
+    "其他": "Other"
+  };
+
+  const WEEKDAY_EN_FROM_ZH = {
+    "週日": "Sun",
+    "週一": "Mon",
+    "週二": "Tue",
+    "週三": "Wed",
+    "週四": "Thu",
+    "週五": "Fri",
+    "週六": "Sat"
+  };
+
+  function translateCategoryEn(cat) {
+    const clean = String(cat || "").trim();
+    if (!clean) return "Community";
+    if (CATEGORY_EN[clean]) return CATEGORY_EN[clean];
+    if (/工作坊|培訓|班|workshop/i.test(clean)) return "Workshop";
+    if (/健康|運動|太極|瑜伽|養生|wellness/i.test(clean)) return "Wellness";
+    if (/講座|分享|talk|seminar/i.test(clean)) return "Talk";
+    if (/節日|同樂|festival|carnival/i.test(clean)) return "Festival";
+    if (/社區|community/i.test(clean)) return "Community";
+    if (/^[\x20-\x7E]+$/.test(clean)) return clean;
+    return "Event";
+  }
+
+  function formatKmbDestEn(raw) {
+    const s = String(raw || "").trim();
+    if (!s) return "";
+    return s
+      .toLowerCase()
+      .replace(/\b([a-z])/g, (ch) => ch.toUpperCase())
+      .replace(/\bBbi\b/g, "BBI")
+      .replace(/\bMtr\b/g, "MTR")
+      .replace(/\bLph\b/g, "LPH")
+      .replace(/\s+/g, " ");
+  }
+
   function normalizeGoogleSheetCsvUrl(input) {
     let s = String(input || "").trim();
     if (!s) return "";
@@ -261,18 +352,23 @@
     };
 
     const empty = new Set();
-    const iTitle = findCol(empty, "活動名稱", "名稱", "title", "name");
-    const iDate = findCol(empty, "日期", "date");
-    const iTime = findCol(empty, "時間", "time");
-    const iLoc = findCol(empty, "地點", "location", "place");
-    const iCat = findCol(empty, "分類", "類別", "category", "type");
-    const iCap = findCol(empty, "總名額", "名額上限", "capacity", "total");
-    const iReg = findCol(empty, "已報名", "報名人數", "registered");
-    const iRem = findCol(empty, "尚餘", "剩餘", "remaining");
-    const iPoster = findCol(empty, "海報連結", "海報網址", "海報", "poster_url", "poster", "詳情連結");
-    const iUrl = findCol(new Set([iPoster, iReg]), "報名連結", "報名網址", "報名表", "連結", "qr", "url", "link");
-    const iDesc = findCol(empty, "簡介", "備註", "說明", "desc", "note");
-    const iShow = findCol(empty, "顯示", "狀態", "show", "active");
+    const iTitleEn = findCol(empty, "英文活動名稱", "title_en", "title en");
+    const iLocEn = findCol(empty, "英文地點", "location_en", "location en");
+    const iDescEn = findCol(empty, "英文簡介", "summary_en", "desc_en", "description_en");
+    const enColsSet = new Set([iTitleEn, iLocEn, iDescEn].filter((i) => i >= 0));
+
+    const iTitle = findCol(enColsSet, "活動名稱", "名稱", "title", "name");
+    const iDate = findCol(enColsSet, "日期", "date");
+    const iTime = findCol(enColsSet, "時間", "time");
+    const iLoc = findCol(enColsSet, "地點", "location", "place");
+    const iCat = findCol(enColsSet, "分類", "類別", "category", "type");
+    const iCap = findCol(enColsSet, "總名額", "名額上限", "capacity", "total");
+    const iReg = findCol(enColsSet, "已報名", "報名人數", "registered");
+    const iRem = findCol(enColsSet, "尚餘", "剩餘", "remaining");
+    const iPoster = findCol(enColsSet, "海報連結", "海報網址", "海報", "poster_url", "poster", "詳情連結");
+    const iUrl = findCol(new Set([iPoster, iReg, ...enColsSet]), "報名連結", "報名網址", "報名表", "連結", "qr", "url", "link");
+    const iDesc = findCol(enColsSet, "簡介", "備註", "說明", "desc", "note");
+    const iShow = findCol(enColsSet, "顯示", "狀態", "show", "active");
 
     const list = [];
     for (let r = 1; r < rows.length; r++) {
@@ -306,11 +402,13 @@
 
       list.push({
         title,
+        titleEn: get(iTitleEn),
         date: dates[0],
         dates,
         sessions,
         time: rawTimeVal || (sessions[0] && sessions[0].time) || "待定",
         location: get(iLoc) || "活動室",
+        locationEn: get(iLocEn),
         category: get(iCat) || "社區活動",
         hasQuota,
         capacity,
@@ -318,7 +416,8 @@
         remainingOverride,
         posterUrl: get(iPoster),
         url: get(iUrl),
-        description: get(iDesc)
+        description: get(iDesc),
+        descriptionEn: get(iDescEn)
       });
     }
 
@@ -364,7 +463,7 @@
     };
   }
 
-  function extractWeatherSummary(rhr, fnd, warn, district) {
+  function extractWeatherSummary(rhr, fnd, warn, district, warnEn) {
     const target = district || "屯門";
     const tempList = (rhr && rhr.temperature && Array.isArray(rhr.temperature.data))
       ? rhr.temperature.data
@@ -385,18 +484,27 @@
       .map((w) => (w && (w.type || w.name)) || "")
       .filter(Boolean);
 
+    const warnEnValues = warnEn && typeof warnEn === "object" ? Object.values(warnEn) : [];
+    const warningsEn = warnEnValues.length
+      ? warnEnValues.map((w) => (w && (w.type || w.name)) || "").filter(Boolean)
+      : warnings;
+
     const fList = (fnd && Array.isArray(fnd.weatherForecast)) ? fnd.weatherForecast : [];
     const forecast = fList.slice(0, 9).map((d, idx) => {
       const shortWk = String(d.week || "").replace("星期", "週");
+      const weekEn = WEEKDAY_EN_FROM_ZH[shortWk] || "";
       const dayLabel = idx === 0 ? "明日" : idx === 1 ? "後日" : shortWk || `第${idx + 1}日`;
+      const dayLabelEn = idx === 0 ? "Tmr" : idx === 1 ? "Day 2" : weekEn || `D${idx + 1}`;
       const rawD = String(d.forecastDate || "");
       const dateLabel = /^\d{8}$/.test(rawD)
         ? `${Number(rawD.slice(4, 6))}/${Number(rawD.slice(6, 8))}`
         : "";
       return {
         dayLabel,
+        dayLabelEn,
         dateLabel,
         week: shortWk,
+        weekEn,
         icon: Number(d.ForecastIcon) || 60,
         min: d.forecastMintemp ? d.forecastMintemp.value : "--",
         max: d.forecastMaxtemp ? d.forecastMaxtemp.value : "--",
@@ -404,13 +512,17 @@
       };
     });
 
+    const placeZh = matched ? matched.place : target;
     return {
-      place: matched ? matched.place : target,
+      place: placeZh,
+      placeEn: HKO_DISTRICT_EN[placeZh] || placeZh,
       temp: matched ? matched.value : "--",
       humidity: humVal,
       iconCode,
       desc: HKO_DESC[iconCode] || "香港即時天氣",
+      descEn: HKO_DESC_EN[iconCode] || "HK Weather",
       warnings,
+      warningsEn,
       forecast
     };
   }
@@ -424,7 +536,7 @@
     }).format(new Date(ms));
   }
 
-  function extractKmbRouteEta(etaRows, route, nowMs, fallbackNote, zeroLabel) {
+  function extractKmbRouteEta(etaRows, route, nowMs, fallbackNote, zeroLabel, fallbackNoteEn, zeroLabelEn) {
     const targetRoute = String(route || "").toUpperCase();
     const list = Array.isArray(etaRows) ? etaRows : [];
     const matched = list.filter(
@@ -432,9 +544,11 @@
     );
 
     const dest = (matched[0] && matched[0].dest_tc) || "";
+    const destEn = formatKmbDestEn(matched[0] && matched[0].dest_en);
     const validEtas = [];
     const seenTs = new Set();
     const zeroText = zeroLabel || "即將開出";
+    const zeroTextEn = zeroLabelEn || "Departing";
 
     for (const r of matched) {
       if (!r.eta) continue;
@@ -450,7 +564,9 @@
         mins,
         hm: formatHm(ts),
         text: mins <= 0 ? zeroText : `${mins}分`,
-        rmk: r.rmk_tc || ""
+        textEn: mins <= 0 ? zeroTextEn : `${mins}m`,
+        rmk: r.rmk_tc || "",
+        rmkEn: r.rmk_en || ""
       });
     }
 
@@ -458,17 +574,21 @@
     const top = validEtas.slice(0, 3);
     const note = fallbackNote ? `（${fallbackNote}）` : "";
     const statusText = top.length ? "" : `暫無班次${note}`;
+    const noteEn = fallbackNoteEn ? ` (${fallbackNoteEn})` : "";
+    const statusTextEn = top.length ? "" : `No service${noteEn}`;
 
     return {
       operator: "KMB",
       route: targetRoute,
       dest,
+      destEn,
       etas: top,
-      statusText
+      statusText,
+      statusTextEn
     };
   }
 
-  function extractMtrK51Eta(scheduleJson, stopId, destLabel) {
+  function extractMtrK51Eta(scheduleJson, stopId, destLabel, destLabelEn) {
     const stops = (scheduleJson && Array.isArray(scheduleJson.busStop)) ? scheduleJson.busStop : [];
     const found = stops.find((s) => s.busStopId === stopId);
     const buses = (found && Array.isArray(found.bus)) ? found.bus : [];
@@ -478,12 +598,16 @@
       const raw = String(b.arrivalTimeText || b.departureTimeText || "").trim();
       if (!raw) continue;
       let text = raw.replace(/\s+/g, "");
-      if (text.includes("即將到站") || text.includes("已離開")) {
+      let textEn = "";
+      if (text.includes("即將到站") || text.includes("已離開") || /arriving|departing/i.test(raw)) {
         text = "即將到站";
+        textEn = "Arriving";
       } else {
         text = text.replace("分鐘", "分");
+        const numMatch = raw.match(/(\d+)/);
+        textEn = numMatch ? `${numMatch[1]}m` : text;
       }
-      etas.push({ text, mins: null, hm: "" });
+      etas.push({ text, textEn, mins: null, hm: "" });
       if (etas.length >= 2) break;
     }
 
@@ -491,8 +615,10 @@
       operator: "MTR",
       route: "K51",
       dest: destLabel || "",
+      destEn: destLabelEn || "",
       etas,
-      statusText: etas.length ? "" : "暫無班次"
+      statusText: etas.length ? "" : "暫無班次",
+      statusTextEn: etas.length ? "" : "No service"
     };
   }
 
@@ -522,6 +648,10 @@
 
   return {
     HKO_DESC,
+    HKO_DESC_EN,
+    HKO_DISTRICT_EN,
+    CATEGORY_EN,
+    translateCategoryEn,
     normalizeGoogleSheetCsvUrl,
     parseCsv,
     normalizeDateStr,
