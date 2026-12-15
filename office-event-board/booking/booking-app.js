@@ -11,6 +11,7 @@
     "tsingfat_room_booking_settings_v1"
   ];
   const SESSION_PIN_KEY = "tsingfat_room_booking_session_pin_v1";
+  const SESSION_DRAFT_KEY = "tsingfat_room_booking_draft_v1";
   const BOARD_STORAGE_KEY = "office_event_board_settings_v5";
   const STORAGE_DEMO_DATA = "room_booking_demo_v4";
   const STORAGE_DEMO_FEEDBACK = "room_booking_demo_feedback_v1";
@@ -1570,6 +1571,88 @@
     return true;
   }
 
+  function loadBookingDraft() {
+    try {
+      const raw = sessionStorage.getItem(SESSION_DRAFT_KEY);
+      if (!raw) return null;
+      const parsed = JSON.parse(raw);
+      return parsed && typeof parsed === "object" ? parsed : null;
+    } catch {
+      return null;
+    }
+  }
+
+  function clearBookingDraft() {
+    try {
+      sessionStorage.removeItem(SESSION_DRAFT_KEY);
+    } catch {}
+  }
+
+  function isBookingFormDirty() {
+    const modal = $("bookingModal");
+    if (!modal || modal.classList.contains("is-hidden")) return false;
+    const textVals = [
+      $("fTitle").value,
+      $("fCapacity").value,
+      $("fPosterUrl").value,
+      $("fRegUrl").value,
+      $("fSummary").value,
+      $("fTitleEn").value,
+      $("fLocationEn").value,
+      $("fSummaryEn").value
+    ];
+    if (textVals.some((v) => String(v || "").trim() !== "")) return true;
+    const sessions = collectFormSessions();
+    return sessions.some((s) => String(s.note || "").trim() !== "" || s.isCustom);
+  }
+
+  function saveBookingDraft() {
+    const modal = $("bookingModal");
+    if (!modal || modal.classList.contains("is-hidden")) return;
+    if ($("editBookingId").value.trim()) return; // Drafts apply to new booking creation
+    if (!isBookingFormDirty()) {
+      clearBookingDraft();
+      return;
+    }
+    try {
+      const draft = {
+        title: $("fTitle").value,
+        staff: $("fStaff").value,
+        category: $("fCategory").value,
+        publishToBoard: $("fPublishToBoard").checked,
+        capacity: $("fCapacity").value,
+        registered: $("fRegistered").value,
+        posterUrl: $("fPosterUrl").value,
+        regUrl: $("fRegUrl").value,
+        summary: $("fSummary").value,
+        titleEn: $("fTitleEn").value,
+        locationEn: $("fLocationEn").value,
+        summaryEn: $("fSummaryEn").value,
+        sessions: collectFormSessions().map((s) => ({
+          id: "",
+          isClicked: false,
+          room: s.isCustom ? (s.room || "__CUSTOM__") : s.room,
+          date: s.date,
+          startTime: s.startTime,
+          endTime: s.endTime,
+          note: s.note || ""
+        }))
+      };
+      sessionStorage.setItem(SESSION_DRAFT_KEY, JSON.stringify(draft));
+    } catch {}
+  }
+
+  function requestCloseBookingModal() {
+    if (state.isSubmitting) return;
+    if (isBookingFormDirty()) {
+      if (!window.confirm("尚有未提交嘅活動資料，確定放棄並關閉？")) return;
+    }
+    if (!$("editBookingId").value.trim()) {
+      clearBookingDraft();
+    }
+    closeBookingModal();
+  }
+
   function openBookingModal(opts) {
     if (isLiveMode() && state.isLocked) {
       showToast("🔒 請先輸入團隊存取碼解鎖後再新增或編輯活動");
@@ -1578,6 +1661,7 @@
     const o = opts || {};
     const editBooking = o.booking || null;
     const isEdit = Boolean(editBooking);
+    const draft = !isEdit ? loadBookingDraft() : null;
 
     const seriesRows = isEdit
       ? state.bookings
@@ -1605,34 +1689,55 @@
     }
     $("formErrorBox").classList.add("is-hidden");
 
-    populateCategorySelect(isEdit ? editBooking.category : "社區活動");
+    populateCategorySelect(isEdit ? editBooking.category : ((draft && draft.category) || "社區活動"));
 
     const regSource = isEdit
       ? (effectiveSeries.find((r) => r.hasRegisteredFormula) || effectiveSeries.find((r) => String(r.registered || "").trim() !== "") || editBooking)
       : null;
 
-    $("fTitle").value = isEdit ? editBooking.title : "";
-    $("fStaff").value = isEdit ? editBooking.staff : (state.settings.lastStaff || "");
-    $("fPublishToBoard").checked = isEdit ? Boolean(editBooking.publishToBoard) : true;
-    $("fCapacity").value = isEdit ? (editBooking.capacity || "") : "";
-    $("fRegistered").value = isEdit ? (regSource.registered || "") : "";
+    $("fTitle").value = isEdit ? editBooking.title : ((draft && draft.title) || "");
+    $("fStaff").value = isEdit ? editBooking.staff : ((draft && draft.staff) || state.settings.lastStaff || "");
+    $("fPublishToBoard").checked = isEdit ? Boolean(editBooking.publishToBoard) : (draft ? Boolean(draft.publishToBoard) : true);
+    $("fCapacity").value = isEdit ? (editBooking.capacity || "") : ((draft && draft.capacity) || "");
+    $("fRegistered").value = isEdit ? (regSource.registered || "") : ((draft && draft.registered) || "");
     state.editRegisteredOriginal = isEdit ? String(regSource.registered || "").trim() : "";
     state.editHasRegFormula = isEdit ? effectiveSeries.some((r) => Boolean(r.hasRegisteredFormula)) : false;
     $("fRegistered").disabled = state.editHasRegFormula;
     $("fRegistered").placeholder = state.editHasRegFormula
       ? "由 Google Sheet 純數字公式自動計算（於試算表管理）"
       : "例如：0";
-    $("fPosterUrl").value = isEdit ? (editBooking.posterUrl || "") : "";
-    $("fRegUrl").value = isEdit ? (editBooking.regUrl || "") : "";
-    $("fSummary").value = isEdit ? (editBooking.summary || "") : "";
-    $("fTitleEn").value = isEdit ? (editBooking.titleEn || "") : "";
-    $("fLocationEn").value = isEdit ? (editBooking.locationEn || "") : "";
-    $("fSummaryEn").value = isEdit ? (editBooking.summaryEn || "") : "";
-    $("enFieldsDetails").open = isEdit && Boolean(editBooking.titleEn || editBooking.locationEn || editBooking.summaryEn);
+    $("fPosterUrl").value = isEdit ? (editBooking.posterUrl || "") : ((draft && draft.posterUrl) || "");
+    $("fRegUrl").value = isEdit ? (editBooking.regUrl || "") : ((draft && draft.regUrl) || "");
+    $("fSummary").value = isEdit ? (editBooking.summary || "") : ((draft && draft.summary) || "");
+    $("fTitleEn").value = isEdit ? (editBooking.titleEn || "") : ((draft && draft.titleEn) || "");
+    $("fLocationEn").value = isEdit ? (editBooking.locationEn || "") : ((draft && draft.locationEn) || "");
+    $("fSummaryEn").value = isEdit ? (editBooking.summaryEn || "") : ((draft && draft.summaryEn) || "");
+    $("enFieldsDetails").open = isEdit
+      ? Boolean(editBooking.titleEn || editBooking.locationEn || editBooking.summaryEn)
+      : Boolean(draft && (draft.titleEn || draft.locationEn || draft.summaryEn));
 
     $("boardFieldsWrap").classList.toggle("is-hidden", !$("fPublishToBoard").checked);
     $("pinFieldWrap").classList.toggle("is-hidden", !state.pinRequired);
     $("fTeamPin").value = getSessionPin();
+
+    let createSessions = [
+      {
+        id: "",
+        isClicked: false,
+        room: o.presetRoom || state.rooms[0] || "示範活動室 A",
+        date: o.presetDate || state.selectedDate || todayIso(),
+        startTime: "10:00",
+        endTime: "12:00",
+        note: ""
+      }
+    ];
+    if (draft && Array.isArray(draft.sessions) && draft.sessions.length) {
+      createSessions = draft.sessions.map((s, idx) => ({
+        ...s,
+        room: idx === 0 && o.presetRoom ? o.presetRoom : s.room,
+        date: idx === 0 && o.presetDate ? o.presetDate : s.date
+      }));
+    }
 
     const initSessions = isEdit
       ? effectiveSeries.map((r) => ({
@@ -1644,20 +1749,11 @@
           endTime: r.endTime,
           note: r.note || ""
         }))
-      : [
-          {
-            id: "",
-            isClicked: false,
-            room: o.presetRoom || state.rooms[0] || "示範活動室 A",
-            date: o.presetDate || state.selectedDate || todayIso(),
-            startTime: "10:00",
-            endTime: "12:00",
-            note: ""
-          }
-        ];
+      : createSessions;
 
     renderSessionRows(initSessions, isEdit);
     $("bookingModal").classList.remove("is-hidden");
+    if (draft) showToast("已自動還原上次未提交嘅活動草稿");
     $("fTitle").focus();
   }
 
@@ -1845,6 +1941,7 @@
       saveDemoBookings(state.bookings);
       state.anchorDate = normalizedWithIds[0].date;
       state.selectedDate = normalizedWithIds[0].date;
+      if (!isEdit) clearBookingDraft();
       closeBookingModal();
       renderAll();
       return;
@@ -1899,6 +1996,7 @@
       }
       state.anchorDate = validation.normalizedSessions[0].date;
       state.selectedDate = validation.normalizedSessions[0].date;
+      if (!isEdit) clearBookingDraft();
       closeBookingModal();
       renderAll();
 
@@ -2482,8 +2580,10 @@
     $("btnPreviewBoard").addEventListener("click", openPreviewModal);
 
     // Booking modal
-    $("btnCloseBookingModal").addEventListener("click", closeBookingModal);
-    $("btnCancelForm").addEventListener("click", closeBookingModal);
+    $("btnCloseBookingModal").addEventListener("click", requestCloseBookingModal);
+    $("btnCancelForm").addEventListener("click", requestCloseBookingModal);
+    $("bookingForm").addEventListener("input", saveBookingDraft);
+    $("bookingForm").addEventListener("change", saveBookingDraft);
     $("bookingForm").addEventListener("submit", handleBookingSubmit);
 
     $("fPublishToBoard").addEventListener("change", () => {
@@ -2570,19 +2670,30 @@
       showToast(`已儲存活動室名稱：${r1}、${r2}`);
     });
 
-    // Backdrop click & Escape key to close modals
-    ["bookingModal", "detailModal", "previewModal", "settingsModal", "boardStatusModal"].forEach((id) => {
-      $(id).addEventListener("click", (e) => {
-        if (e.target === $(id)) $(id).classList.add("is-hidden");
+    // Backdrop click only for non-form modals, requiring mousedown+click on backdrop so text drag-selection cannot close them.
+    // Form modals (#bookingModal, #boardStatusModal) must be closed via explicit ✕ / Cancel buttons to prevent accidental data loss.
+    ["detailModal", "previewModal", "settingsModal"].forEach((id) => {
+      const modalEl = $(id);
+      let pressedOnBackdrop = false;
+      modalEl.addEventListener("mousedown", (e) => {
+        pressedOnBackdrop = e.target === modalEl;
+      });
+      modalEl.addEventListener("click", (e) => {
+        if (pressedOnBackdrop && e.target === modalEl) {
+          modalEl.classList.add("is-hidden");
+        }
+        pressedOnBackdrop = false;
       });
     });
 
     document.addEventListener("keydown", (e) => {
-      if (e.key === "Escape") {
-        ["bookingModal", "detailModal", "previewModal", "settingsModal", "boardStatusModal"].forEach((id) => {
-          $(id).classList.add("is-hidden");
-        });
-      }
+      if (e.key !== "Escape") return;
+      if (e.isComposing || e.keyCode === 229) return;
+      const activeTag = document.activeElement && document.activeElement.tagName;
+      if (activeTag === "INPUT" || activeTag === "TEXTAREA" || activeTag === "SELECT") return;
+      ["detailModal", "previewModal", "settingsModal"].forEach((id) => {
+        $(id).classList.add("is-hidden");
+      });
     });
   }
 
