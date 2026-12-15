@@ -18,6 +18,7 @@
   - `chromecast-tv-dashboard/`：純 HTML5 / CSS3 / Vanilla ES6 JS + 零依賴 Node.js 區域網代理 (`server.js`)
   - `perspective-lab/`：React 18 + TypeScript 5 + Vite 6 + Lucide Icons + HTML5 Canvas + PWA
   - `tsing-fat-bus-widget/` & `tsing-fat-tv-player/`：Windows PowerShell 5.1 + 原生 .NET WPF / Win32 P/Invoke + VBScript 靜默啟動器
+  - `office-photo-booth/`：Node.js 22+ / TypeScript / Express / Sharp + Windows PowerShell 列印與防火牆腳本（另附即解即用 Windows x64 ZIP 與 `docs/手機拍攝操作卡.md`）
   - `青發街_CTgoodjobs_招聘廣告工具_Colab版.ipynb`：Google Colab Python 3.10（`playwright`、`beautifulsoup4`、`openpyxl`、`qrcode[pil]`、`pillow`）＋ Google Drive 掛載
 - **常用運行、建置與測試指令**：
   - 活動看板及預約系統單元測試（29 項）：
@@ -67,8 +68,12 @@ hin-ai-apps/
 │   └── PROJECT.md                # 【獨立指引】透視與消失點練習室 PWA
 ├── tsing-fat-bus-widget/
 │   └── PROJECT.md                # 【獨立指引】青發街巴士時間 Windows 桌面小工具
-└── tsing-fat-tv-player/
-    └── PROJECT.md                # 【獨立指引】青發街電視看板專用播放器
+├── tsing-fat-tv-player/
+│   └── PROJECT.md                # 【獨立指引】青發街電視看板專用播放器
+└── office-photo-booth/
+    ├── README.md                 # Office Photo Booth 完整使用與開發說明
+    ├── docs/手機拍攝操作卡.md      # 同事手機拍攝、憑證安裝及一人操作列印速查卡
+    └── office-photo-booth-mobile-print-win-x64.zip  # Windows x64 免編譯即用發佈包
 ```
 
 ## 4. 已完成功能清單 (Current Features)
@@ -81,6 +86,7 @@ hin-ai-apps/
 | **青發街巴士時間桌面小工具** | [tsing-fat-bus-widget/PROJECT.md](./tsing-fat-bus-widget/PROJECT.md) | Windows 雙擊 `啟動巴士小工具.vbs` | 43 項 PASS |
 | **青發街電視看板專用播放器** | [tsing-fat-tv-player/PROJECT.md](./tsing-fat-tv-player/PROJECT.md) | `/tsing-fat-tv-player/TsingFatTvPlayer.zip`（Windows 雙擊 `.vbs`） | 34 項 PASS |
 | **青發街 CTgoodjobs 招聘廣告工具（Colab 版）** | 單一筆記本（見 `青發街_CTgoodjobs_招聘廣告工具_Colab版.ipynb`） | Google Colab 執行（支援 Demo / 正式抓取 / 本機 HTML 匯入） | 內置 Demo 模式（無獨立單元測試） |
+| **Office Photo Booth（手機拍攝及列印版）** | [office-photo-booth/README.md](./office-photo-booth/README.md) 及 [手機拍攝操作卡](./office-photo-booth/docs/手機拍攝操作卡.md) | `/office-photo-booth/office-photo-booth-mobile-print-win-x64.zip`（Windows 雙擊 `啟動PhotoBooth.bat`） | 內附 `tests/` 單元與 Playwright 測試 |
 
 ## 5. 資料結構與狀態管理 (Data & State)
 - **無集中式伺服器資料庫**：各專案完全解耦運作：

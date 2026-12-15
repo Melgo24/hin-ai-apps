@@ -1,0 +1,75 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtemp, rm, readdir, readFile } from 'node:fs/promises';
+import path from 'node:path';
+import os from 'node:os';
+import { once } from 'node:events';
+import { request } from 'node:http';
+import sharp from 'sharp';
+import { createApp } from '../src/server/app.js';
+import { phonePhoto, frame } from './fixtures.js';
+
+test('HTTP end-to-end: create with frames, import 4:3, compose, mock print, calibration, access guards and validation', async t => {
+  const data = await mkdtemp(path.join(os.tmpdir(), 'booth-api-'));
+  const root = path.resolve('.'); const booth = await createApp(root, data);
+  const server = booth.app.listen(0, '127.0.0.1'); await once(server, 'listening');
+  const address = server.address() as { port: number }; const base = `http://127.0.0.1:${address.port}`;
+  t.after(async () => { await booth.queue.idle(); booth.closeUpdates(); server.closeAllConnections(); await new Promise<void>(resolve => server.close(() => resolve())); await rm(data, { recursive: true, force: true }); });
+  const state = await (await fetch(`${base}/api/state`)).json(); assert.equal(state.config.printerMode, 'mock');
+  const headers = { 'x-booth-key': state.key };
+  const jsonHeaders = { ...headers, 'Content-Type': 'application/json' };
+  const create = new FormData(); create.set('name', '聖誕活動');
+  create.set('landscape', new Blob([await frame(1800, 1200)]), 'land.png');
+  create.set('portrait', new Blob([await frame(1200, 1800)]), 'port.png');
+  const created = await fetch(`${base}/api/events`, { method: 'POST', headers, body: create }); assert.equal(created.status, 201);
+  const event = await created.json();
+  const form = new FormData(); form.set('photo', new Blob([await phonePhoto()]), '活動相片.jpg');
+  const imported = await fetch(`${base}/api/events/${event.id}/photos`, { method: 'POST', headers, body: form }); assert.equal(imported.status, 201);
+  const photo = await imported.json(); assert.equal(photo.width, 1200); assert.equal(photo.height, 900);
+  assert.equal(photo.name, '活動相片.jpg');
+  const body = { orientation: 'landscape', frame: true, crop: { x: .3, y: .8, zoom: 1.2 } };
+  const composeUrl = `${base}/api/events/${event.id}/photos/${photo.id}/compose`;
+  assert.equal((await fetch(composeUrl, { method: 'POST', headers: jsonHeaders, body: JSON.stringify(body) })).status, 200);
+  const result = await fetch(`${base}/api/events/${event.id}/assets/framed/${photo.id}`);
+  const meta = await sharp(Buffer.from(await result.arrayBuffer())).metadata(); assert.equal(meta.width, 1800); assert.equal(meta.height, 1200); assert.equal(meta.density, 300);
+  const print = await fetch(composeUrl.replace('/compose', '/print'), { method: 'POST', headers: jsonHeaders, body: JSON.stringify(body) });
+  assert.equal(print.status, 201); await booth.queue.idle();
+  const saved = await booth.store.read(event.id); assert.equal(saved.jobs[0]!.status, 'submitted'); assert.deepEqual(saved.photos[0]!.composition?.crop, body.crop);
+  const manifest = JSON.parse(await readFile(path.join(data, 'events', event.id, 'frames', 'layout.json'), 'utf8'));
+  assert.equal(manifest.length, 2); assert.equal(manifest[0].slots[0].width, 1800);
+  assert.deepEqual(await readdir(path.join(data, 'events', event.id, 'print_jobs')), []);
+  assert.equal((await fetch(`${base}/api/events/${event.id}/calibration`, { method: 'POST', headers: jsonHeaders, body: JSON.stringify({ orientation: 'portrait' }) })).status, 201);
+  await booth.queue.idle(); assert.equal((await booth.store.read(event.id)).jobs.length, 2);
+  const invalidCrop = await fetch(composeUrl, { method: 'POST', headers: jsonHeaders, body: JSON.stringify({ ...body, crop: { x: 2, y: 0, zoom: 1 } }) }); assert.equal(invalidCrop.status, 400);
+  assert.equal((await fetch(composeUrl, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })).status, 403);
+  assert.equal((await fetch(composeUrl, { method: 'POST', headers: { ...jsonHeaders, origin: 'http://evil.test' }, body: JSON.stringify(body) })).status, 403);
+  const spoofHost = await new Promise<number | undefined>((resolve, reject) => {
+    request(`${base}/api/state`, { headers: { host: 'evil.test' } }, response => {
+      response.resume(); resolve(response.statusCode);
+    }).on('error', reject).end();
+  });
+  assert.equal(spoofHost, 403);
+  assert.equal((await fetch(`${base}/api/events/${event.id}/assets/raw/not-an-id`)).status, 404);
+  assert.equal((await fetch(`${base}/api/events/${event.id}/assets/frames/../../config.json`)).status, 404);
+  const badUpload = new FormData(); badUpload.set('photo', new Blob(['bad']), 'camera.arw');
+  assert.equal((await fetch(`${base}/api/events/${event.id}/photos`, { method: 'POST', headers, body: badUpload })).status, 400);
+  assert.equal((await readdir(path.join(data, 'events', event.id, 'raw'))).length, 1);
+  const half = new FormData(); half.set('name', '只有一款'); half.set('landscape', new Blob([await frame(1800, 1200)]), 'land.png');
+  assert.equal((await fetch(`${base}/api/events`, { method: 'POST', headers, body: half })).status, 400);
+  const plain = new FormData(); plain.set('name', '無框試印');
+  const plainResult = await fetch(`${base}/api/events`, { method: 'POST', headers, body: plain }); assert.equal(plainResult.status, 201);
+  assert.deepEqual((await plainResult.json()).frames, { landscape: false, portrait: false });
+  const reloaded = await createApp(root, data); assert.equal((await reloaded.store.list()).length, 2);
+  const retained=await reloaded.store.read(event.id);
+  assert.equal(retained.photos.length,1);
+  assert.ok(retained.jobs.length);
+  reloaded.closeUpdates();
+  const remove=(jobs:number)=>fetch(base+'/api/events/'+event.id,{method:'DELETE',headers:jsonHeaders,body:JSON.stringify({
+    name:retained.name,confirmation:'永久刪除',photos:1,jobs
+  })});
+  assert.equal((await remove(0)).status,409);
+  assert.equal((await remove(retained.jobs.length)).status,200);
+  assert.equal((await booth.store.list()).length,1);
+  assert.equal((await readdir(path.join(data,'events'))).length,1);
+  assert.equal((await remove(retained.jobs.length)).status,404);
+});

@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="zh-HK">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Office Photo Booth · 活動印相工作站</title><link rel="icon" href="/icon.svg" type="image/svg+xml"><link rel="stylesheet" href="/style.css"><script type="module" src="/app.js"></script></head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="/"><span class="brand-icon">▣</span><span>Office Photo Booth<small>活動印相工作站</small></span></a>
+    <div class="top-tabs"><span class="active">印相工作台</span><button id="settings-button" class="text-button">印表機設定</button><button id="help-button" class="text-button">操作指南</button></div>
+    <span class="offline"><i></i> 全離線・相片留在本機</span>
+  </header>
+  <div class="app-shell">
+    <aside class="sidebar">
+      <div class="sidebar-label">活動管理 <span>V0.2</span></div>
+      <button id="new-event" class="new-event">＋ 建立新活動</button>
+      <nav id="events" aria-label="活動列表"></nav>
+      <button id="delete-event" class="text-button" hidden>刪除目前活動…</button>
+      <div class="sidebar-footer"><span class="tiny-label">工作站狀態</span><div><i class="status-dot"></i><strong id="printer-badge">連線中</strong></div><p class="stock"></p><p id="printer-description">正在讀取本機設定…</p><button id="sidebar-settings" class="text-button">設定印表機 <span>↗</span></button></div>
+    </aside>
+    <main>
+      <section class="page-heading"><div><div class="eyebrow">活動印相 / 工作台</div><h1 id="event-title">準備好，留下好時光。</h1><p id="event-subtitle">建立活動，匯入相片，為每個笑容加上紀念相框。</p></div><div class="heading-actions"><span id="photo-count" class="count-chip">0 張相片</span><label class="primary button" id="import-label" for="photo-input">＋ 匯入相片<input id="photo-input" type="file" accept="image/jpeg,image/png,image/webp" multiple hidden disabled></label></div></section>
+      <div id="empty-workspace" class="welcome"><div class="welcome-art"><span class="picture-icon">✧</span><span class="small-spark">＋</span></div><span class="eyebrow">每個活動，從一張相開始</span><h2>你的小小印相工作站</h2><p>加入 Canva 相框，再匯入手機相片。<br>拖一拖、調一調，就可以印出專屬的 4R 紀念相。</p><button id="welcome-create" class="primary">建立第一個活動 <span>↗</span></button><div class="welcome-steps"><span><b>01</b> 建立活動</span><span><b>02</b> 匯入及微調</span><span><b>03</b> 一鍵印相</span></div></div>
+      <div id="workspace" hidden>
+        <details class="panel camera-settings"><summary>同事手機拍攝</summary>
+<label for="phone-ip">拍攝網卡（手機與 Notebook 須在同一個 Wi-Fi）</label><select id="phone-ip"></select>
+<label for="phone-mode">拍攝方式</label><select id="phone-mode"><option value="simple">簡易拍攝（只需 PIN）</option><option value="live">實時疊框（HTTPS）</option></select>
+<p id="phone-note">用原裝相機影相，影完可預覽配框。簡易模式經 HTTP 傳相，請用受信任的活動 Wi-Fi。</p>
+<button class="secondary" id="phone-on">為此活動開啟手機拍攝</button> <button class="secondary" id="phone-off">停止手機拍攝</button>
+<p id="phone-status"></p><div id="phone-invite" hidden><p class="live-only">首次使用先裝工作站憑證。之後每場只需掃拍攝碼。</p>
+<div class="phone-codes"><figure class="live-only"><figcaption>首次安裝憑證</figcaption><img id="phone-ca-qr" width="160" height="160" alt="憑證下載碼"><p id="phone-ca-url"></p></figure>
+<figure><figcaption>同事拍攝碼</figcaption><img id="phone-qr" width="160" height="160" alt="手機拍攝碼"><p id="phone-url"></p></figure></div>
+<p id="phone-pin"></p><details class="live-only"><summary>憑證安裝及指紋</summary><p>iPhone 用 Safari 下載後，到設定安裝描述檔，再到「一般 → 關於本機 → 憑證信任設定」啟用完全信任。Android 到安全性設定安裝 CA 憑證。請核對工作站指紋。</p><p id="phone-fingerprint"></p></details></div></details>
+<details class="panel camera-settings"><summary id="camera-summary">A7 III 自動收相</summary>
+<p>貼上 Notebook 接收相片的資料夾完整路徑。啟用後會將資料夾內現有及新增的 JPG 匯入目前活動。每次只會收相到一個活動。</p>
+<label for="camera-path">相機收相資料夾</label><input id="camera-path" type="text" placeholder="例如 D:&#92;相機收相&#92;今日活動">
+<button class="secondary" id="camera-enable">啟用到此活動</button> <button class="secondary" id="camera-stop">停止自動收相</button><p role="status" id="camera-status"></p></details>
+<section class="editor-grid">
+          <div class="panel photo-panel"><div class="panel-heading"><h2>收相池</h2><button type="button" class="text-button" id="refresh-pool">重新整理</button><span id="pool-count" class="muted">0 張</span></div><input type="search" id="lookup" placeholder="搜尋 #號碼或單位" aria-label="搜尋排隊號碼或單位"><label class="field-note"><input type="checkbox" id="chime"> 新相提示音</label><small hidden id="no-match">搵唔到相片，請更改搜尋條件。</small><div id="photo-pool" class="photo-pool"></div><div id="pool-empty" class="pool-empty"><span>▧</span><strong>相片準備好未？</strong><p>按右上角「匯入相片」<br>支援 JPG、PNG、WebP</p></div><div class="pool-footer">本機匯入 <span>●</span> 不上傳至互聯網</div></div>
+          <div class="panel canvas-panel"><div class="panel-heading"><h2>相片預覽</h2><span id="canvas-dimensions" class="dimension-chip">1800 × 1200 · 300 DPI</span></div><div id="stage-area" class="stage-area"><div id="no-photo" class="no-photo"><span>▧</span><p>從收相池選一張相片</p></div><div id="stage" class="stage" hidden role="img" aria-label="拖曳相片調整裁切位置" tabindex="0"><img id="source-image" alt="待裁切相片" draggable="false"><img id="frame-image" alt="活動相框" draggable="false" hidden><div id="safe-guide" class="safe-guide" hidden></div><span class="drag-hint">↔ 拖曳相片調整位置</span></div></div><div class="canvas-footer"><span>3:2 滿版畫布 <b>·</b> 4R 紀念相</span><label><input type="checkbox" id="safe-toggle"> 顯示 60 px 安全線</label></div></div>
+          <div class="panel controls-panel"><div class="panel-heading"><h2>微調與印相</h2><span class="step-tag">02—03</span></div><div class="control-body"><div class="control-section"><label class="field-label" for="photo-unit" id="ticket-label">領相資料</label>
+<input id="photo-unit" type="text" maxlength="60" placeholder="輸入所屬單位"><button class="reset-button" id="save-unit">儲存單位</button></div><div class="control-section"><label class="field-label" for="sheet">列印排版</label><select id="sheet"><option value="">單張 4R（預設）</option></select><p id="sheet-note" class="field-note" hidden></p></div><div class="control-section"><label class="field-label" id="direction-label">相片方向</label><div class="segmented"><button id="landscape" class="selected" aria-pressed="true">▭ 橫向</button><button id="portrait" aria-pressed="false">▯ 直向</button></div></div><div class="control-section"><label for="frame-choice" class="field-label">活動相框</label><select id="frame-choice"><option value="yes">使用活動相框</option><option value="no">無框・保留純相片</option></select><p id="frame-note" class="field-note">配框後，請將人面放在安全線內。</p></div><div class="control-section"><div class="field-row"><label for="zoom" class="field-label">縮放相片</label><output id="zoom-value">100%</output></div><input id="zoom" type="range" min="1" max="4" step="0.01" value="1"><div class="range-labels"><span>全景</span><span>放大</span></div><button id="reset-crop" class="reset-button">↺ 重設裁切位置</button></div><div class="print-summary"><span class="tiny-label">今次列印</span><strong id="print-mode-label">Mock Printer 測試模式</strong><p class="stock"></p><p id="print-hint">會合成真實圖片，模擬出紙流程。</p></div><button id="print-button" class="primary print-button" disabled>合成並模擬列印 <span>→</span></button><button id="preview-button" class="secondary full" disabled>查看合成成品</button><p class="print-footnote">每次一張，按加入次序處理。</p></div></div>
+        </section>
+        <section class="panel queue-panel"><div class="panel-heading"><h2>列印紀錄 <span id="job-count" class="queue-count">0</span></h2><span class="muted">單張序列處理</span></div><div id="queue-warning" class="queue-warning" hidden>列印已暫停。請檢查實際出紙，並清空 Windows 列印佇列。<button id="resume-queue">已檢查，繼續處理</button></div><div id="jobs" class="jobs"></div></section>
+      </div>
+      <footer class="page-footer"><span>讓每個笑容，都有一張可以帶走的紀念。</span><span>Office Photo Booth <b>v0.2</b></span></footer>
+    </main>
+  </div>
+  <dialog id="event-dialog"><form id="event-form"><p id="event-error" role="alert" hidden></p><div class="dialog-heading"><div><span class="eyebrow">留住活動好時光</span><h2>建立新活動</h2></div><button type="button" class="close-button" data-close="event-dialog" aria-label="關閉">×</button></div><p class="dialog-intro">每個活動一套相框，所有相片只儲存在這部電腦。</p><label class="field-label" for="event-name">活動名稱</label><input id="event-name" name="name" placeholder="例如：青發・聖誕好時光" maxlength="80" required autocomplete="off"><div class="frame-upload-grid"><label class="frame-drop" id="landscape-drop" for="landscape-file"><span class="upload-glyph">▭ ＋</span><strong>橫向相框</strong><span>1800 × 1200 px · 透明 PNG</span><small id="landscape-filename">拖入檔案，或按此選擇</small><input id="landscape-file" name="landscape" type="file" accept="image/png" hidden></label><label class="frame-drop" id="portrait-drop" for="portrait-file"><span class="upload-glyph">▯ ＋</span><strong>直向相框</strong><span>1200 × 1800 px · 透明 PNG</span><small id="portrait-filename">拖入檔案，或按此選擇</small><input id="portrait-file" name="portrait" type="file" accept="image/png" hidden></label></div><div class="info-box">請同時加入一橫一直兩款相框。想先試印？兩款均留空，即可用無框模式。相框四邊請預留 60 px 安全邊距。</div><div class="dialog-actions"><button type="button" class="secondary" data-close="event-dialog">取消</button><button type="submit" class="primary">建立活動 →</button></div></form></dialog>
+  <dialog id="delete-dialog" aria-labelledby="delete-title">
+    <form id="delete-form">
+      <h2 id="delete-title">永久刪除活動？</h2>
+      <p id="delete-details"></p>
+      <p>將刪除本機此活動的所有相片（包括已隱藏相片）、縮圖、合成相、活動相框、排隊號碼、單位及列印紀錄。</p>
+      <p>其他活動、外置收相資料夾、已另存的檔案及備份不受影響。</p>
+      <label><input type="checkbox" id="delete-confirm" required> 我已核對活動，明白刪除後無法復原</label>
+      <div class="dialog-actions"><button type="button" class="secondary" data-close="delete-dialog">取消</button><button type="submit" class="primary">永久刪除</button></div>
+    </form>
+  </dialog>
+<dialog id="settings-dialog"><form id="settings-form"><div class="dialog-heading"><div><span class="eyebrow">本機工作站</span><h2>印表機設定</h2></div><button type="button" class="close-button" data-close="settings-dialog" aria-label="關閉">×</button></div><label class="field-label" for="printer-mode">列印模式</label><select id="printer-mode"><option value="mock">Mock Printer（測試用，不會出紙）</option><option value="windows">Windows USB 實機列印</option></select><label class="field-label" for="printer-name">Windows 印表機</label><div class="printer-select"><select id="printer-name"><option value="">尚未偵測</option></select><button id="detect-printers" class="secondary" type="button">重新偵測</button></div><p id="platform-note" class="field-note"></p><div class="info-box">CP1300 請以 USB 連接，先安裝 Canon 官方驅動，並設為 Postcard 4×6 吋、無邊界。每張最少預留 50 秒；驅動回報錯誤或逾時會暫停，請檢查出紙後才繼續。</div><section class="inventory"><h3>耗材餘量估算</h3><p class="stock"></p>
+<p>每次實機送印扣一張，包括校準頁。換紙、換色帶或出紙失敗後，請分別校正。</p>
+<label>相紙 <input type="number" id="paper" placeholder="如 18"></label><button type="button" class="secondary" id="set-paper">設定張數</button><br>
+<label>色帶 <input type="number" id="ribbon" placeholder="如 36"></label><button type="button" class="secondary" id="set-ribbon">設定張數</button>
+<p id="stock-note"></p>
+</section><div class="calibration-section"><h3>出血校準測試</h3><p>先建立活動，再印一張測試圖，確認四邊與人面安全區。</p><div class="calibration-actions"><button type="button" id="view-calibration" class="secondary">查看測試圖</button><button type="button" id="print-calibration" class="secondary">印一張測試圖</button></div><small>使用已儲存的列印設定；實機測試會用一張相紙。</small></div><div class="dialog-actions"><button type="button" class="secondary" data-close="settings-dialog">關閉</button><button type="submit" class="primary">儲存設定</button></div></form></dialog>
+  <dialog id="help-dialog"><div class="dialog-heading"><h2>60 秒操作指南</h2><button class="close-button" data-close="help-dialog" aria-label="關閉">×</button></div><ol class="help-steps"><li><strong>建立活動</strong><p>輸入名稱，加入一橫一直透明 PNG 相框；留空可先試無框。</p></li><li><strong>匯入與微調</strong><p>匯入相片後，選擇橫直方向及相框。拖曳相片、調整縮放；鍵盤方向鍵亦可移動裁切。</p></li><li><strong>一鍵印相</strong><p>先以 Mock Printer 測試。接好 CP1300 後，在設定選 Windows 實機列印，印校準圖，再開始活動。</p></li></ol><div class="info-box">同事可在「同事手機拍攝」掃碼加入活動，拍攝後在收相池查看領相號碼。</div></dialog>
+  <dialog id="preview-dialog" class="preview-dialog"><div class="dialog-heading"><h2 id="preview-title">合成成品</h2><button class="close-button" data-close="preview-dialog" aria-label="關閉">×</button></div><img id="result-image" alt="300 DPI 合成成品"><p>實際 JPEG 成品・300 DPI・已移除原有 EXIF</p><a id="save-result" class="primary button" download="紀念相.jpg">儲存圖片</a></dialog>
+  <div id="toast" class="toast" role="status" hidden></div>
+</body></html>
