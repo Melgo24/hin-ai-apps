@@ -40,8 +40,8 @@ $createdNew = $false
 $script:AppMutex = New-Object System.Threading.Mutex($true, "Local\TsingFatTvDashboardPlayer_v2", [ref]$createdNew)
 if (-not $createdNew) {
     [System.Windows.MessageBox]::Show(
-        "「青發街電視看板專用播放器」已經喺背景運作中！請檢查主螢幕角落或工作列。",
-        "青發街電視看板專用播放器",
+        "「辦公室電視看板專用播放器」已經喺背景運作中！請檢查主螢幕角落或工作列。",
+        "辦公室電視看板專用播放器",
         [System.Windows.MessageBoxButton]::OK,
         [System.Windows.MessageBoxImage]::Information
     ) | Out-Null
@@ -378,7 +378,7 @@ function Capture-ScreenThumbnail {
 [xml]$xaml = @"
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="青發街電視看板控制台"
+        Title="辦公室電視看板控制台"
         Width="336"
         SizeToContent="Height"
         WindowStyle="None"
@@ -401,7 +401,7 @@ function Capture-ScreenThumbnail {
                 </Grid.ColumnDefinitions>
                 <Ellipse x:Name="StatusDot" Grid.Column="0" Width="11" Height="11" Fill="#22C55E" VerticalAlignment="Center" Margin="0,0,8,0"/>
                 <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                    <TextBlock Text="📺 青發街電視看板播放器" Foreground="#F8FAFC" FontWeight="Bold" FontSize="13.5" FontFamily="Microsoft JhengHei"/>
+                    <TextBlock Text="📺 辦公室電視看板播放器" Foreground="#F8FAFC" FontWeight="Bold" FontSize="13.5" FontFamily="Microsoft JhengHei"/>
                     <TextBlock x:Name="StatusSubText" Text="正在偵測第 2 個螢幕..." Foreground="#94A3B8" FontSize="11" FontFamily="Microsoft JhengHei" TextTrimming="CharacterEllipsis"/>
                 </StackPanel>
                 <StackPanel Grid.Column="2" Orientation="Horizontal">

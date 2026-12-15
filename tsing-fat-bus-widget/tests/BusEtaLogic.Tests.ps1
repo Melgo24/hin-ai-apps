@@ -1,193 +1,155 @@
-﻿# Automated unit tests for BusEtaLogic.ps1
+﻿# Unit tests for BusEtaLogic.ps1 (Hong Kong Bus Stop Real-Time Desktop Widget)
+# Run: powershell -NoProfile -ExecutionPolicy Bypass -File tsing-fat-bus-widget/tests/BusEtaLogic.Tests.ps1
+
 $ErrorActionPreference = "Stop"
-
-$scriptRoot = Split-Path -Parent $PSScriptRoot
-$logicPath = Join-Path $scriptRoot "BusEtaLogic.ps1"
-
-$passed = 0
-$failed = 0
-
-function Assert-True {
-    param([bool]$Condition, [string]$Name, [string]$Detail = "")
-    if ($Condition) {
-        $script:passed++
-        Write-Host "  [PASS] $Name" -ForegroundColor Green
-    } else {
-        $script:failed++
-        Write-Host "  [FAIL] $Name :: $Detail" -ForegroundColor Red
-    }
-}
-
-function Assert-Equal {
-    param($Actual, $Expected, [string]$Name)
-    $ok = ($Actual -eq $Expected)
-    Assert-True -Condition $ok -Name $Name -Detail "Expected '$Expected', got '$Actual'"
-}
-
-if (-not (Test-Path $logicPath)) {
-    Write-Host "[FAIL] BusEtaLogic.ps1 not found at $logicPath" -ForegroundColor Red
-    exit 1
-}
+$scriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
+$logicPath = Join-Path (Split-Path -Parent $scriptDir) "BusEtaLogic.ps1"
+$widgetPath = Join-Path (Split-Path -Parent $scriptDir) "BusWidget.ps1"
 
 . $logicPath
 
-Write-Host "Running BusEtaLogic.Tests.ps1..."
+$script:passed = 0
+$script:failed = 0
 
-# Test 1: Get-WidgetRoutesConfig exposes verified Tsing Fat St & Nearby stops
-$cfg = Get-WidgetRoutesConfig
-Assert-Equal -Actual $cfg.TerminusKmb.Count -Expected 3 -Name "Terminus KMB has 3 routes (253/52P/261X)"
-Assert-Equal -Actual $cfg.TerminusMtrK51.Count -Expected 2 -Name "Terminus MTR K51 has 2 directions (D055/U205)"
-Assert-Equal -Actual $cfg.TerminusMtrK51[0].StopId -Expected "K51-D055" -Name "K51 Fu Tai stopId is K51-D055"
-Assert-Equal -Actual $cfg.TerminusMtrK51[1].StopId -Expected "K51-U205" -Name "K51 Tai Lam stopId is K51-U205"
-Assert-Equal -Actual $cfg.NearbyStopId -Expected "9DC117C78DBDB1A7" -Name "Nearby stopId is Aeon/Aegean Coast"
-
-# Test 2: Get-KmbRouteEta filters dir=O, skips past/duplicate, formats countdown + HH:mm
-$now = [DateTimeOffset]::Parse("2026-12-08T17:48:00+08:00")
-$kmbRows = @(
-    [pscustomobject]@{ route = "261X"; dir = "I"; dest_tc = "屯門市中心"; eta = "2026-12-08T17:50:00+08:00"; rmk_tc = "" }
-    [pscustomobject]@{ route = "261X"; dir = "O"; dest_tc = "粉嶺(祥華)"; eta = "2026-12-08T17:45:00+08:00"; rmk_tc = "" }
-    [pscustomobject]@{ route = "261X"; dir = "O"; dest_tc = "粉嶺(祥華)"; eta = "2026-12-08T17:48:20+08:00"; rmk_tc = "" }
-    [pscustomobject]@{ route = "261X"; dir = "O"; dest_tc = "粉嶺(祥華)"; eta = "2026-12-08T17:48:20+08:00"; rmk_tc = "" }
-    [pscustomobject]@{ route = "261X"; dir = "O"; dest_tc = "粉嶺(祥華)"; eta = "2026-12-08T18:04:00+08:00"; rmk_tc = "" }
-    [pscustomobject]@{ route = "261X"; dir = "O"; dest_tc = "粉嶺(祥華)"; eta = "2026-12-08T18:16:00+08:00"; rmk_tc = "" }
-    [pscustomobject]@{ route = "261X"; dir = "O"; dest_tc = "粉嶺(祥華)"; eta = "2026-12-08T18:30:00+08:00"; rmk_tc = "" }
-)
-$res261 = Get-KmbRouteEta -EtaRows $kmbRows -Route "261X" -Now $now -FallbackDest "粉嶺(祥華)" -FallbackNote "早晚繁忙"
-Assert-True -Condition $res261.HasEta -Name "KMB 261X HasEta is true"
-Assert-Equal -Actual $res261.Dest -Expected "粉嶺(祥華)" -Name "KMB 261X uses outbound dest"
-Assert-Equal -Actual $res261.Etas.Count -Expected 3 -Name "KMB 261X caps at 3 deduplicated departures"
-Assert-Equal -Actual $res261.PrimaryText -Expected "即將開出 (17:48)" -Name "KMB 261X formats 0 min as 即將開出 (HH:mm)"
-Assert-Equal -Actual $res261.SecondaryText -Expected "16分 (18:04) · 28分 (18:16)" -Name "KMB 261X formats 2nd and 3rd departures"
-
-# Test 3: Get-KmbRouteEta out-of-service fallback & remark handling
-$emptyKmb = @(
-    [pscustomobject]@{ route = "52P"; dir = "O"; dest_tc = "旺角(柏景灣)"; eta = $null; rmk_tc = "尾班車已開" }
-)
-$res52p = Get-KmbRouteEta -EtaRows $emptyKmb -Route "52P" -Now $now -FallbackDest "旺角(柏景灣)" -FallbackNote "平日早繁"
-Assert-True -Condition (-not $res52p.HasEta) -Name "KMB 52P HasEta is false when eta is null"
-Assert-Equal -Actual $res52p.PrimaryText -Expected "尾班車已開" -Name "KMB 52P surfaces KMB remark when available"
-
-$noRows52p = Get-KmbRouteEta -EtaRows @() -Route "52P" -Now $now -FallbackDest "旺角(柏景灣)" -FallbackNote "平日早繁"
-Assert-Equal -Actual $noRows52p.PrimaryText -Expected "暫無班次（平日早繁）" -Name "KMB 52P falls back to note when no rows"
-
-# Test 4: Get-MtrK51Eta computes countdown + HH:mm from seconds and normalizes text
-$mtrJson = [pscustomobject]@{
-    busStop = @(
-        [pscustomobject]@{
-            busStopId = "K51-D055"
-            bus = @(
-                [pscustomobject]@{ departureTimeInSecond = "240"; arrivalTimeInSecond = "240"; departureTimeText = "4 分鐘"; arrivalTimeText = "4 分鐘" }
-                [pscustomobject]@{ departureTimeInSecond = "960"; arrivalTimeInSecond = "960"; departureTimeText = "16 分鐘"; arrivalTimeText = "16 分鐘" }
-                [pscustomobject]@{ departureTimeInSecond = "1680"; arrivalTimeInSecond = "1680"; departureTimeText = "28 分鐘"; arrivalTimeText = "28 分鐘" }
-            )
-        }
-        [pscustomobject]@{
-            busStopId = "K51-U205"
-            bus = @(
-                [pscustomobject]@{ departureTimeInSecond = "30"; arrivalTimeInSecond = "30"; departureTimeText = "即將到站"; arrivalTimeText = "即將到站" }
-            )
-        }
-    )
+function Assert-Equal {
+    param($Expected, $Actual, [string]$Message)
+    if ($Expected -eq $Actual) {
+        $script:passed++
+    } else {
+        $script:failed++
+        Write-Host "[FAIL] $Message | Expected: '$Expected' | Actual: '$Actual'" -ForegroundColor Red
+    }
 }
-$resK51Down = Get-MtrK51Eta -ScheduleObj $mtrJson -StopId "K51-D055" -DestLabel "富泰（經屯門／兆康站）" -Now $now
-Assert-True -Condition $resK51Down.HasEta -Name "MTR K51-D055 HasEta is true"
-Assert-Equal -Actual $resK51Down.PrimaryText -Expected "4分 (17:52)" -Name "MTR K51-D055 shows countdown + computed HH:mm"
-Assert-Equal -Actual $resK51Down.SecondaryText -Expected "16分 (18:04) · 28分 (18:16)" -Name "MTR K51-D055 shows 2nd and 3rd departures"
 
-$resK51Up = Get-MtrK51Eta -ScheduleObj $mtrJson -StopId "K51-U205" -DestLabel "大欖" -Now $now
-Assert-Equal -Actual $resK51Up.PrimaryText -Expected "即將到站 (17:48)" -Name "MTR K51-U205 preserves 即將到站 with HH:mm"
-
-$resK51Missing = Get-MtrK51Eta -ScheduleObj ([pscustomobject]@{ busStop = @() }) -StopId "K51-D055" -DestLabel "富泰" -Now $now
-Assert-True -Condition (-not $resK51Missing.HasEta) -Name "MTR K51 missing stop HasEta is false"
-Assert-Equal -Actual $resK51Missing.PrimaryText -Expected "暫無班次" -Name "MTR K51 missing stop shows 暫無班次"
-
-# Test 5: KMB circular route 253 filters ExpectedSeq=1 and excludes terminating seq=14
-$circular253 = @(
-    [pscustomobject]@{ route = "253"; dir = "O"; seq = 14; dest_tc = "屯門公路轉車站(循環線)"; eta = "2026-12-08T17:52:00+08:00"; rmk_tc = "" }
-    [pscustomobject]@{ route = "253"; dir = "O"; seq = 1;  dest_tc = "屯門公路轉車站(循環線)"; eta = "2026-12-08T18:05:00+08:00"; rmk_tc = "原定班次" }
-    [pscustomobject]@{ route = "253"; dir = "O"; seq = 14; dest_tc = "屯門公路轉車站(循環線)"; eta = "2026-12-08T18:20:00+08:00"; rmk_tc = "" }
-)
-$res253 = Get-KmbRouteEta -EtaRows $circular253 -Route "253" -Now $now -FallbackDest "屯門公路轉車站(循環線)" -FallbackNote "全日循環線" -ExpectedSeq 1
-Assert-True -Condition $res253.HasEta -Name "KMB 253 seq=1 HasEta is true"
-Assert-Equal -Actual $res253.Etas.Count -Expected 1 -Name "KMB 253 excludes seq=14 terminating arrivals"
-Assert-Equal -Actual $res253.PrimaryText -Expected "17分 (18:05)" -Name "KMB 253 primary ETA is real seq=1 departure (18:05)"
-Assert-Equal -Actual $cfg.TerminusKmb[0].ExpectedSeq -Expected 1 -Name "Config sets ExpectedSeq=1 for circular route 253"
-
-# Test 6: MTR K51 captures busRemark and stop-level suspension/status remarks
-$mtrRemarkJson = [pscustomobject]@{
-    busStop = @(
-        [pscustomobject]@{
-            busStopId = "K51-U205"
-            bus = @(
-                [pscustomobject]@{ departureTimeInSecond = "300"; departureTimeText = "5 分鐘"; busRemark = "受交通擠塞影響" }
-            )
-        }
-        [pscustomobject]@{
-            busStopId = "K51-D055"
-            isSuspended = "1"
-            busStopStatusRemarkTitle = "此站暫停服務"
-            bus = @()
-        }
-    )
+function Assert-True {
+    param([bool]$Condition, [string]$Message)
+    if ($Condition) {
+        $script:passed++
+    } else {
+        $script:failed++
+        Write-Host "[FAIL] $Message" -ForegroundColor Red
+    }
 }
-$resK51Rmk = Get-MtrK51Eta -ScheduleObj $mtrRemarkJson -StopId "K51-U205" -DestLabel "大欖" -Now $now
-Assert-Equal -Actual $resK51Rmk.Remark -Expected "受交通擠塞影響" -Name "MTR K51 captures busRemark"
-$resK51Susp = Get-MtrK51Eta -ScheduleObj $mtrRemarkJson -StopId "K51-D055" -DestLabel "富泰" -Now $now
-Assert-Equal -Actual $resK51Susp.PrimaryText -Expected "此站暫停服務" -Name "MTR K51 surfaces stop-level suspension remark"
 
-# Test 7: Resolve-RefreshState merges per-route on partial API failure & keeps previous rows on full failure
-$prev = @(
-    [pscustomobject]@{ RouteKey = "KMB:253"; Route = "253"; PrimaryText = "10分 (17:58)"; FetchFailed = $false }
-    [pscustomobject]@{ RouteKey = "MTR:K51:K51-D055"; Route = "K51"; PrimaryText = "4分 (17:52)"; FetchFailed = $false }
+# 1. Default stops config
+$defaults = Get-DefaultStopsConfig
+Assert-Equal 2 $defaults.Count "Default stops config has 2 stops"
+Assert-True (-not [string]::IsNullOrWhiteSpace($defaults[0].StopId)) "First default stop has StopId"
+Assert-True (-not [string]::IsNullOrWhiteSpace($defaults[1].StopId)) "Second default stop has StopId"
+
+# 2. Natural route sorting
+Assert-True ((Get-RouteSortKey "52X") -lt (Get-RouteSortKey "53")) "52X sorts before 53"
+Assert-True ((Get-RouteSortKey "53") -lt (Get-RouteSortKey "252")) "53 sorts before 252"
+Assert-True ((Get-RouteSortKey "252") -lt (Get-RouteSortKey "252B")) "252 sorts before 252B"
+Assert-True ((Get-RouteSortKey "253") -lt (Get-RouteSortKey "A33")) "Numeric route sorts before letter-prefix route"
+
+# 3. Dynamic all-routes grouping, dedup, active-first ordering, and HideNoService
+$now = [DateTimeOffset]::Parse("2026-12-15T18:00:00+08:00")
+$sampleRows = @(
+    # Route 252 going to two different destinations + duplicate service_type
+    [pscustomobject]@{ route = "252"; dir = "O"; seq = 21; dest_tc = "掃管笏(循環線)"; eta = "2026-12-15T18:10:00+08:00"; rmk_tc = "" }
+    [pscustomobject]@{ route = "252"; dir = "O"; seq = 21; dest_tc = "掃管笏(循環線)"; eta = "2026-12-15T18:10:00+08:00"; rmk_tc = "原定班次" }
+    [pscustomobject]@{ route = "252"; dir = "O"; seq = 21; dest_tc = "掃管笏(循環線)"; eta = "2026-12-15T18:25:00+08:00"; rmk_tc = "原定班次" }
+    [pscustomobject]@{ route = "252"; dir = "O"; seq = 10; dest_tc = "屯門公路轉車站"; eta = "2026-12-15T18:05:00+08:00"; rmk_tc = "" }
+    # Route 52X with imminent arrival + past ETA (should be filtered out) + 4th ETA (capped to 3)
+    [pscustomobject]@{ route = "52X"; dir = "O"; seq = 13; dest_tc = "旺角(柏景灣)"; eta = "2026-12-15T17:55:00+08:00"; rmk_tc = "" }
+    [pscustomobject]@{ route = "52X"; dir = "O"; seq = 13; dest_tc = "旺角(柏景灣)"; eta = "2026-12-15T18:00:20+08:00"; rmk_tc = "" }
+    [pscustomobject]@{ route = "52X"; dir = "O"; seq = 13; dest_tc = "旺角(柏景灣)"; eta = "2026-12-15T18:12:00+08:00"; rmk_tc = "" }
+    [pscustomobject]@{ route = "52X"; dir = "O"; seq = 13; dest_tc = "旺角(柏景灣)"; eta = "2026-12-15T18:22:00+08:00"; rmk_tc = "" }
+    [pscustomobject]@{ route = "52X"; dir = "O"; seq = 13; dest_tc = "旺角(柏景灣)"; eta = "2026-12-15T18:32:00+08:00"; rmk_tc = "" }
+    # Route 52P with no ETA currently (peak only)
+    [pscustomobject]@{ route = "52P"; dir = "O"; seq = 9; dest_tc = "旺角(柏景灣)"; eta = $null; rmk_tc = "尾班車已過" }
+    # Route A33 with no ETA and no remark
+    [pscustomobject]@{ route = "A33"; dir = "O"; seq = 5; dest_tc = "機場(地面運輸中心)"; eta = ""; rmk_tc = "" }
 )
-$staleState = Resolve-RefreshState -PreviousRows $prev -NewRows @() -HadError $true
-Assert-True -Condition $staleState.KeptStale -Name "Full transient error sets KeptStale=true"
-Assert-Equal -Actual $staleState.Rows.Count -Expected 2 -Name "Full transient error keeps all previous rows"
 
-$partialNew = @(
-    [pscustomobject]@{ RouteKey = "KMB:253"; Route = "253"; PrimaryText = "9分 (17:58)"; FetchFailed = $false }
-    [pscustomobject]@{ RouteKey = "MTR:K51:K51-D055"; Route = "K51"; PrimaryText = "更新失敗"; FetchFailed = $true }
+$allRoutes = Get-KmbStopAllRoutesEta -EtaRows $sampleRows -Now $now -HideNoService $false
+Assert-Equal 5 $allRoutes.Count "Discovers all 5 unique route+destination groups"
+Assert-Equal "52X" $allRoutes[0].Route "Active 52X sorted first"
+Assert-Equal $true $allRoutes[0].HasEta "52X HasEta is true"
+Assert-Equal "即將到達 (18:00)" $allRoutes[0].PrimaryText "52X primary ETA formats 0 min as 即將到達"
+Assert-Equal "12分 (18:12) · 22分 (18:22)" $allRoutes[0].SecondaryText "52X secondary ETA shows next 2 departures and caps at 3 total"
+Assert-Equal "252" $allRoutes[1].Route "Active 252 sorted after 52X"
+Assert-Equal "252" $allRoutes[2].Route "Second destination of 252 preserved as separate group"
+$route252Sg = $allRoutes | Where-Object { $_.Route -eq "252" -and $_.Dest -eq "掃管笏(循環線)" } | Select-Object -First 1
+Assert-Equal 2 $route252Sg.Etas.Count "Duplicate 18:10 ETA deduplicated to 2 distinct departures"
+Assert-Equal "52P" $allRoutes[3].Route "Inactive 52P placed after active routes"
+Assert-Equal $false $allRoutes[3].HasEta "52P HasEta is false"
+Assert-Equal "尾班車已過" $allRoutes[3].PrimaryText "52P uses rmk_tc when no ETA"
+Assert-Equal "A33" $allRoutes[4].Route "Inactive A33 sorted last"
+Assert-Equal "暫無班次" $allRoutes[4].PrimaryText "A33 falls back to 暫無班次"
+
+$activeOnly = Get-KmbStopAllRoutesEta -EtaRows $sampleRows -Now $now -HideNoService $true
+Assert-Equal 3 $activeOnly.Count "HideNoService filters out routes with no upcoming ETA"
+
+# 4. Stop search & disambiguation
+$mockStops = @(
+    [pscustomobject]@{ stop = "9DC117C78DBDB1A7"; name_tc = "愛琴灣"; name_en = "AEGEAN COAST" }
+    [pscustomobject]@{ stop = "112233445566AABB"; name_tc = "愛琴灣"; name_en = "AEGEAN COAST" }
+    [pscustomobject]@{ stop = "C88E34E485B43EFB"; name_tc = "尖沙咀碼頭,海港城"; name_en = "STAR FERRY, HARBOUR CITY" }
+    [pscustomobject]@{ stop = "AAAA111122223333"; name_tc = "屯門市中心總站 (TM911)"; name_en = "TUEN MUN CENTRAL BUS TERMINUS" }
 )
-$partialState = Resolve-RefreshState -PreviousRows $prev -NewRows $partialNew -HadError $true
-Assert-True -Condition $partialState.KeptStale -Name "Partial failure sets KeptStale=true when restoring failed route"
-Assert-Equal -Actual $partialState.Rows.Count -Expected 2 -Name "Partial failure never drops routes"
-Assert-Equal -Actual $partialState.Rows[0].PrimaryText -Expected "9分 (17:58)" -Name "Partial failure updates succeeded KMB 253 route"
-Assert-Equal -Actual $partialState.Rows[1].PrimaryText -Expected "4分 (17:52)" -Name "Partial failure preserves previous K51 route"
 
-$freshRows = @([pscustomobject]@{ RouteKey = "KMB:253"; Route = "253"; PrimaryText = "2分 (17:51)"; FetchFailed = $false })
-$freshState = Resolve-RefreshState -PreviousRows $prev -NewRows $freshRows -HadError $false
-Assert-True -Condition (-not $freshState.KeptStale) -Name "Success sets KeptStale=false"
-Assert-Equal -Actual $freshState.Rows[0].PrimaryText -Expected "2分 (17:51)" -Name "Success uses new rows"
+$hitAegean = @(Search-KmbStops -Stops $mockStops -Query "愛琴灣")
+Assert-Equal 2 $hitAegean.Count "Search finds both road-side stops for 愛琴灣"
+Assert-True ($hitAegean[0].DisplayName -match '\[[A-F0-9]{4}\]$') "Duplicate stop names get 4-char ID suffix for disambiguation"
 
-# Test 6: Clamp-WindowPosition keeps widget inside current monitor work area
-$work = @{ Left = 0; Top = 0; Width = 1920; Height = 1040 }
-$clamped = Clamp-WindowPosition -Left 5000 -Top -200 -Width 356 -Height 420 -WorkArea $work
-Assert-Equal -Actual $clamped.Left -Expected 1552 -Name "Clamp-WindowPosition clamps excessive Left with 12px margin"
-Assert-Equal -Actual $clamped.Top -Expected 12 -Name "Clamp-WindowPosition clamps negative Top to 12px margin"
+$hitEn = @(Search-KmbStops -Stops $mockStops -Query "star ferry")
+Assert-Equal 1 $hitEn.Count "Search matches English stop name case-insensitively"
+Assert-Equal "尖沙咀碼頭,海港城" $hitEn[0].DisplayName "Unique stop name has no unnecessary suffix"
 
-# Test 7: Settings save/load round-trip and corrupt JSON fallback
-$tmpSettings = Join-Path $env:TEMP ("tsingfat_bus_test_" + [guid]::NewGuid().ToString("N") + ".json")
+$hitEmpty = @(Search-KmbStops -Stops $mockStops -Query "   ")
+Assert-Equal 0 $hitEmpty.Count "Empty search query returns empty array"
+
+# 5. Tab label formatting
+Assert-Equal "屯門市中心總站" (Format-StopTabLabel "屯門市中心總站 (TM911)") "Strips trailing stop code in parentheses"
+Assert-Equal "尖沙咀碼頭,海港…" (Format-StopTabLabel "尖沙咀碼頭,海港城") "Truncates long stop names cleanly to 8 chars + ellipsis"
+
+# 6. Resolve-RefreshState stale preservation
+$prev = @([pscustomobject]@{ RouteKey = "KMB:52X:O:旺角"; PrimaryText = "5分 (18:05)" })
+$staleRes = Resolve-RefreshState -PreviousRows $prev -NewRows @() -HadError $true
+Assert-Equal $true $staleRes.KeptStale "Preserves previous rows when network refresh fails"
+Assert-Equal 1 $staleRes.Rows.Count "Stale row count matches previous"
+
+# 7. Clamp-WindowPosition
+$wa = @{ Left = 0; Top = 0; Width = 1920; Height = 1040 }
+$pos = Clamp-WindowPosition -Left 5000 -Top -200 -Width 390 -Height 440 -WorkArea $wa
+Assert-Equal 1518 $pos.Left "Clamps off-screen right X to work area"
+Assert-Equal 12 $pos.Top "Clamps negative Y to top margin"
+
+# 8. Settings save/load & backwards compatibility with old settings.json
+$tmpSettings = Join-Path $env:TEMP ("bus_widget_test_" + [Guid]::NewGuid().ToString("N") + ".json")
 try {
-    $def = Load-WidgetSettings -Path $tmpSettings
-    Assert-Equal -Actual $def.Theme -Expected "Dark" -Name "Default theme is Dark"
-    Assert-Equal -Actual $def.ActiveTab -Expected "Terminus" -Name "Default ActiveTab is Terminus"
-    Assert-True -Condition (-not $def.Topmost) -Name "Default Topmost is false"
+    $toSave = Get-DefaultWidgetSettings
+    $toSave.Theme = "Light"
+    $toSave.Topmost = $true
+    $toSave.HideNoService = $true
+    $toSave.Left = 100
+    $toSave.Top = 200
+    $toSave.ActiveStopId = "C88E34E485B43EFB"
+    Save-WidgetSettings -Path $tmpSettings -Settings $toSave
 
-    Save-WidgetSettings -Path $tmpSettings -Settings @{ Left = 120; Top = 80; Theme = "Light"; ActiveTab = "Nearby"; Topmost = $true }
     $loaded = Load-WidgetSettings -Path $tmpSettings
-    Assert-Equal -Actual ([int]$loaded.Left) -Expected 120 -Name "Settings round-trip Left"
-    Assert-Equal -Actual $loaded.Theme -Expected "Light" -Name "Settings round-trip Theme"
-    Assert-Equal -Actual $loaded.ActiveTab -Expected "Nearby" -Name "Settings round-trip ActiveTab"
-    Assert-True -Condition ([bool]$loaded.Topmost) -Name "Settings round-trip Topmost"
+    Assert-Equal "Light" $loaded.Theme "Loads saved Theme"
+    Assert-Equal $true $loaded.Topmost "Loads saved Topmost"
+    Assert-Equal $true $loaded.HideNoService "Loads saved HideNoService"
+    Assert-Equal "C88E34E485B43EFB" $loaded.ActiveStopId "Loads saved ActiveStopId"
+    Assert-Equal 2 $loaded.SavedStops.Count "Loads saved SavedStops array"
 
-    [System.IO.File]::WriteAllText($tmpSettings, "{ broken json")
-    $corrupt = Load-WidgetSettings -Path $tmpSettings
-    Assert-Equal -Actual $corrupt.Theme -Expected "Dark" -Name "Corrupt JSON falls back to Dark theme"
+    # Legacy v1 settings file without SavedStops should gracefully fallback
+    [System.IO.File]::WriteAllText($tmpSettings, '{"Theme":"Dark","ActiveTab":"Terminus","Topmost":true}', [System.Text.UTF8Encoding]::new($false))
+    $legacyLoaded = Load-WidgetSettings -Path $tmpSettings
+    Assert-Equal 2 $legacyLoaded.SavedStops.Count "Legacy settings falls back to default SavedStops"
+    Assert-Equal $true $legacyLoaded.Topmost "Legacy settings preserves Topmost"
 } finally {
-    if (Test-Path $tmpSettings) { Remove-Item $tmpSettings -Force -ErrorAction SilentlyContinue }
+    if (Test-Path -LiteralPath $tmpSettings) { Remove-Item -LiteralPath $tmpSettings -Force }
 }
+
+# 9. WPF XAML load smoke check
+$xamlCheck = & powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -File $widgetPath -CheckOnly 2>&1
+Assert-Equal "XAML_LOAD_OK" (($xamlCheck | Out-String).Trim()) "BusWidget.ps1 XAML parses and loads cleanly"
 
 Write-Host ""
-Write-Host "Summary: $passed passed, $failed failed."
-if ($failed -gt 0) { exit 1 }
+Write-Host "BusEtaLogic Tests Completed: $script:passed passed, $script:failed failed." -ForegroundColor $(if ($script:failed -eq 0) { "Green" } else { "Red" })
+if ($script:failed -gt 0) { exit 1 }
 exit 0

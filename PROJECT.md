@@ -3,7 +3,7 @@
 ## 1. 專案概述與核心目標
 - **定位**：個人及社區辦公室零額外月費（**HK\$0／月**）工具總庫（GitHub Pages 靜態託管 + Windows 免安裝綠色桌面程式）。
 - **目標用戶**：
-  - **社區辦公室團隊與街坊**：青發街簡約公屋活動資訊看板、活動管理及場地預約系統、辦公室電視專用播放器、樓下巴士實時桌面小工具。
+  - **社區辦公室團隊與街坊**：社區活動資訊看板、活動管理及場地預約系統、辦公室電視專用播放器、香港巴士站實時桌面小工具。
   - **個人日常使用**：香港私人電視資訊看板、透視與消失點練習室 PWA。
 - **核心設計原則**：
   1. **零私隱洩漏（Public Repo Hygiene）**：公開儲存庫絕不存放任何真實 Google Sheet ID、Drive 資料夾 ID、Apps Script `/exec` 網址、公開 CSV 連結、Team PIN 或個人電郵。
@@ -25,7 +25,7 @@
     ```powershell
     node --test office-event-board/tests/*.mjs
     ```
-  - Windows 巴士桌面小工具單元測試（43 項）：
+  - Windows 巴士桌面小工具單元測試（40 項）：
     ```powershell
     powershell -NoProfile -ExecutionPolicy Bypass -File tsing-fat-bus-widget/tests/BusEtaLogic.Tests.ps1
     ```
@@ -61,7 +61,7 @@ hin-ai-apps/
 │   ├── PROJECT.md                # 【獨立指引】社區街坊招聘廣告工具（三板原頁版）
 │   └── 社區街坊招聘廣告工具_Colab版.ipynb  # Google Colab 招聘廣告自動化工具（三板原頁 PDF、家庭入息初篩、Excel 搣走總表）
 ├── office-event-board/
-│   ├── PROJECT.md                # 【獨立指引】青發街簡約公屋活動資訊看板
+│   ├── PROJECT.md                # 【獨立指引】社區活動資訊看板
 │   └── booking/
 │       └── PROJECT.md            # 【獨立指引】活動管理及場地預約系統（職員後台）
 ├── chromecast-tv-dashboard/
@@ -69,9 +69,9 @@ hin-ai-apps/
 ├── perspective-lab/
 │   └── PROJECT.md                # 【獨立指引】透視與消失點練習室 PWA
 ├── tsing-fat-bus-widget/
-│   └── PROJECT.md                # 【獨立指引】青發街巴士時間 Windows 桌面小工具
+│   └── PROJECT.md                # 【獨立指引】香港巴士站實時 Windows 桌面小工具
 ├── tsing-fat-tv-player/
-│   └── PROJECT.md                # 【獨立指引】青發街電視看板專用播放器
+│   └── PROJECT.md                # 【獨立指引】辦公室電視看板專用播放器
 └── office-photo-booth/
     ├── README.md                 # Office Photo Booth 完整使用與開發說明
     ├── docs/手機拍攝操作卡.md      # 同事手機拍攝、憑證安裝及一人操作列印速查卡
@@ -81,12 +81,12 @@ hin-ai-apps/
 ## 4. 已完成功能清單 (Current Features)
 | 獨立專案 | 獨立交接文件 | 線上入口 / 執行方式 | 自動化測試 |
 |---|---|---|---|
-| **青發街簡約公屋活動資訊看板** | [office-event-board/PROJECT.md](./office-event-board/PROJECT.md) | `/office-event-board/`（唯讀電視／公眾版）及 `/office-event-board/portal.html` | 11 項 PASS |
+| **社區活動資訊看板** | [office-event-board/PROJECT.md](./office-event-board/PROJECT.md) | `/office-event-board/`（唯讀電視／公眾版）及 `/office-event-board/portal.html` | 11 項 PASS |
 | **活動管理及場地預約系統** | [office-event-board/booking/PROJECT.md](./office-event-board/booking/PROJECT.md) | `/office-event-board/booking/`（Team PIN 保護職員後台） | 18 項 PASS |
 | **香港私人電視資訊看板** | [chromecast-tv-dashboard/PROJECT.md](./chromecast-tv-dashboard/PROJECT.md) | `/chromecast-tv-dashboard/` 或本機 `node server.js` | 尚未建立 |
 | **透視與消失點練習室** | [perspective-lab/PROJECT.md](./perspective-lab/PROJECT.md) | `/perspective-lab/web/` | 尚未建立 |
-| **青發街巴士時間桌面小工具** | [tsing-fat-bus-widget/PROJECT.md](./tsing-fat-bus-widget/PROJECT.md) | Windows 雙擊 `啟動巴士小工具.vbs` | 43 項 PASS |
-| **青發街電視看板專用播放器** | [tsing-fat-tv-player/PROJECT.md](./tsing-fat-tv-player/PROJECT.md) | `/tsing-fat-tv-player/TsingFatTvPlayer.zip`（Windows 雙擊 `.vbs`） | 34 項 PASS |
+| **香港巴士站實時桌面小工具** | [tsing-fat-bus-widget/PROJECT.md](./tsing-fat-bus-widget/PROJECT.md) | Windows 雙擊 `啟動巴士小工具.vbs`（支援搜尋全港九巴／龍運站並顯示全部路線） | 40 項 PASS |
+| **辦公室電視看板專用播放器** | [tsing-fat-tv-player/PROJECT.md](./tsing-fat-tv-player/PROJECT.md) | `/tsing-fat-tv-player/TsingFatTvPlayer.zip`（Windows 雙擊 `.vbs`） | 34 項 PASS |
 | **社區街坊招聘廣告工具（三板原頁版）** | [community-job-board/PROJECT.md](./community-job-board/PROJECT.md) | Google Colab 執行（支援自動搜尋＋匯入／本機 HTML 匯入／Demo） | 內置 Demo 模式（無獨立單元測試） |
 | **Office Photo Booth（手機拍攝及列印版）** | [office-photo-booth/README.md](./office-photo-booth/README.md) 及 [手機拍攝操作卡](./office-photo-booth/docs/手機拍攝操作卡.md) | `/office-photo-booth/office-photo-booth-mobile-print-win-x64.zip`（Windows 雙擊 `啟動PhotoBooth.bat`） | 內附 `tests/` 單元與 Playwright 測試 |
 
@@ -112,7 +112,7 @@ hin-ai-apps/
 - **最後更新日期**：`2026-12-14`（`office-event-board` 升級至 `v11`；`office-event-board/tests/` **29 / 29 全部通過**，全庫自動化測試 **106 / 106**）。
 - **v11 近期重要里程碑（2026-12-14）**：
   - `office-event-board/booking/`：API 連線版改名「發發發・內部活動管理及場地預約系統」、移除「系統入口」並於未解鎖前隱藏「活動看板」；公開示範模式假名化；月曆 2 行換行防溢出；週曆／月曆「今日」高對比橙色標示；系列活動一次過整組編輯（`updateGroup`）；新增「💬 意見收集箱」（留名存至 Google Sheet）及「📢 看板狀態」即時控制。
-  - `office-event-board/`：加入密碼保護閘門（支援電視記住密碼，解鎖後顯示「青發街簡約公屋活動公佈欄」與「青發街簡約公屋總站」）；示範模式假名化；刪除愛琴灣、天氣與 3×3 九日預報移至左欄巴士站下；頂部新增大字「中心即時狀態欄」；預設 20 秒輪播及同步、加大字體／QR Code 與三檔大小切換。
+  - `office-event-board/`：加入密碼保護閘門（支援電視記住密碼，解鎖後顯示內部看板標題與實時巴士）；示範模式假名化；天氣與 3×3 九日預報移至左欄巴士站下；頂部新增大字「中心即時狀態欄」；預設 20 秒輪播及同步、加大字體／QR Code 與三檔大小切換。
 - **過往里程碑（2026-12-13）**：完成全庫私隱安全強化（零 `FormApp`/PII、Team PIN 全鎖定讀寫與設定面板、辦公室專屬入口隔離）、活動看板 QR Code 下方可點擊按鈕、自動同步看板公開 CSV 連結至全體同事、Windows 電視看板專用播放器（DPI 修正版），以及 Google Colab 招聘廣告壁報自動生成工具。
 
 ### 待開發 / 進行中功能 (TODO)

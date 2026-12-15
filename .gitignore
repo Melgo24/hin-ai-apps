@@ -1,6 +1,7 @@
 node_modules/
 .netlify/
 settings.json
+stops-cache.json
 *.log
 .DS_Store
 Thumbs.db
