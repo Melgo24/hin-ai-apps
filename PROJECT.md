@@ -19,7 +19,7 @@
   - `perspective-lab/`：React 18 + TypeScript 5 + Vite 6 + Lucide Icons + HTML5 Canvas + PWA
   - `tsing-fat-bus-widget/` & `tsing-fat-tv-player/`：Windows PowerShell 5.1 + 原生 .NET WPF / Win32 P/Invoke + VBScript 靜默啟動器
   - `office-photo-booth/`：Node.js 22+ / TypeScript / Express / Sharp + Windows PowerShell 列印與防火牆腳本（另附即解即用 Windows x64 ZIP 與 `docs/手機拍攝操作卡.md`）
-  - `青發街_CTgoodjobs_招聘廣告工具_Colab版.ipynb`：Google Colab Python 3.10（`playwright`、`beautifulsoup4`、`openpyxl`、`qrcode[pil]`、`pillow`）＋ Google Drive 掛載
+  - `community-job-board/`：Google Colab Python 3.10（`playwright`、`beautifulsoup4`、`openpyxl`、`pymupdf`）＋ Google Drive 掛載（三板原頁列印與家庭入息初篩）
 - **常用運行、建置與測試指令**：
   - 活動看板及預約系統單元測試（29 項）：
     ```powershell
@@ -57,7 +57,9 @@ hin-ai-apps/
 ├── .nojekyll                     # 停用 GitHub Pages Jekyll，確保所有靜態資源正常載入
 ├── .gitignore                    # 排除 node_modules、dist、本機設定檔與暫存檔
 ├── Push_To_GitHub.bat            # 舊版一次性 GitHub 登入推送批次檔（含本機路徑技術債）
-├── 青發街_CTgoodjobs_招聘廣告工具_Colab版.ipynb  # Google Colab 招聘廣告自動化工具（分區篩選、A4 海報 PDF、Excel 搣走總表）
+├── community-job-board/
+│   ├── PROJECT.md                # 【獨立指引】社區街坊招聘廣告工具（三板原頁版）
+│   └── 社區街坊招聘廣告工具_Colab版.ipynb  # Google Colab 招聘廣告自動化工具（三板原頁 PDF、家庭入息初篩、Excel 搣走總表）
 ├── office-event-board/
 │   ├── PROJECT.md                # 【獨立指引】青發街簡約公屋活動資訊看板
 │   └── booking/
@@ -85,7 +87,7 @@ hin-ai-apps/
 | **透視與消失點練習室** | [perspective-lab/PROJECT.md](./perspective-lab/PROJECT.md) | `/perspective-lab/web/` | 尚未建立 |
 | **青發街巴士時間桌面小工具** | [tsing-fat-bus-widget/PROJECT.md](./tsing-fat-bus-widget/PROJECT.md) | Windows 雙擊 `啟動巴士小工具.vbs` | 43 項 PASS |
 | **青發街電視看板專用播放器** | [tsing-fat-tv-player/PROJECT.md](./tsing-fat-tv-player/PROJECT.md) | `/tsing-fat-tv-player/TsingFatTvPlayer.zip`（Windows 雙擊 `.vbs`） | 34 項 PASS |
-| **青發街 CTgoodjobs 招聘廣告工具（Colab 版）** | 單一筆記本（見 `青發街_CTgoodjobs_招聘廣告工具_Colab版.ipynb`） | Google Colab 執行（支援 Demo / 正式抓取 / 本機 HTML 匯入） | 內置 Demo 模式（無獨立單元測試） |
+| **社區街坊招聘廣告工具（三板原頁版）** | [community-job-board/PROJECT.md](./community-job-board/PROJECT.md) | Google Colab 執行（支援自動搜尋＋匯入／本機 HTML 匯入／Demo） | 內置 Demo 模式（無獨立單元測試） |
 | **Office Photo Booth（手機拍攝及列印版）** | [office-photo-booth/README.md](./office-photo-booth/README.md) 及 [手機拍攝操作卡](./office-photo-booth/docs/手機拍攝操作卡.md) | `/office-photo-booth/office-photo-booth-mobile-print-win-x64.zip`（Windows 雙擊 `啟動PhotoBooth.bat`） | 內附 `tests/` 單元與 Playwright 測試 |
 
 ## 5. 資料結構與狀態管理 (Data & State)
@@ -94,7 +96,7 @@ hin-ai-apps/
   - 私人電視台僅使用 `localStorage` 與本機記憶體 RSS 快取。
   - 透視練習室為純前端記憶體狀態（React `useState` / `useRef`）。
   - 兩個 Windows 桌面程式將設定儲存於本機 JSON（`settings.json` 或 `%LOCALAPPDATA%\TsingFatTvPlayer\config.json`）。
-  - Colab 招聘廣告工具將紀錄總表存於 Google Drive `MyDrive/青發街招聘廣告/招聘廣告紀錄總表.xlsx`。
+  - Colab 招聘廣告工具將紀錄總表存於 Google Drive `MyDrive/社區招聘廣告/招聘廣告紀錄總表.xlsx`。
 
 ## 6. 開發規範與已知限制 (Conventions & Gotchas)
 - **介面語言與命名**：所有面向用戶之 UI 文案及註釋以香港繁體中文為主；公開專案不得出現真實 Google ID、電郵、密碼或本機 Windows 絕對路徑。
@@ -118,4 +120,4 @@ hin-ai-apps/
 - [x] 完成並合併職員後台「💬 意見收集箱」功能（已於 `v11` 完成）。
 - [ ] 更新 `README.md` 以同步全部應用程式與最新測試指令。
 - [ ] 修正 `perspective-lab` 的 PWA `manifest.json` 子路徑與 `sw.js` 離線快取實作。
-- [ ] 建議日後在 Colab 更新 `青發街_CTgoodjobs_招聘廣告工具_Colab版.ipynb` 後，推送前先執行「清除所有輸出」再儲存至公開儲存庫。
+- [ ] 建議日後在 Colab 更新 `community-job-board/社區街坊招聘廣告工具_Colab版.ipynb` 後，推送前先執行「清除所有輸出」再儲存至公開儲存庫。
