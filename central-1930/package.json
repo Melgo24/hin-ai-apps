@@ -1,0 +1,13 @@
+{
+  "name": "central-1936",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "three": "0.170.0",
+    "esbuild": "0.25.5"
+  },
+  "scripts": {
+    "build": "esbuild main.js --bundle --minify --outfile=dist/app.js --legal-comments=inline && node -e \"require('node:fs').copyFileSync('node_modules/three/LICENSE','dist/three-LICENSE.txt')\"",
+    "test": "node verify.mjs"
+  }
+}

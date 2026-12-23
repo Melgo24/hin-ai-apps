@@ -1,0 +1,190 @@
+<!doctype html>
+<html lang="zh-HK">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>1930 年代的香港 ｜ 畢打街與郵政總局</title>
+<link rel="icon" href="data:,">
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+:root{--gold:#f5ce86;--ink:#142a2a;--glass:rgba(13,30,31,.85);--rule:#fbf2d743;--serif:Georgia,'Noto Serif CJK HK','Songti TC','PMingLiU',serif}
+body{margin:0;background:#162a2c;color:#fff9e8;font:16px system-ui,'PingFang HK','Microsoft JhengHei',sans-serif;overflow:hidden;user-select:none}
+#view, #shade{position:fixed;inset:0;width:100%;height:100%;touch-action:none}
+#view{cursor:grab;outline:none}#view:active{cursor:grabbing}
+#shade{background:linear-gradient(#122a3961,transparent 15%,transparent 78%,#10243095);pointer-events:none}
+header,footer{position:fixed;left:3vw;right:3vw;display:flex;justify-content:space-between;align-items:center;pointer-events:none}
+header{top:max(24px,env(safe-area-inset-top));align-items:flex-start}
+footer{bottom:max(28px,env(safe-area-inset-bottom));align-items:flex-end}
+.row,button,.pill,#fps,nav,.keys,.key,.title,.round{display:flex;align-items:center;justify-content:center}
+button,.pill,#fps,nav,.round{pointer-events:auto}
+button{color:inherit;background:none;border:none;font:inherit;font-size:.9375rem;gap:8px;cursor:pointer;transition:background .16s,color .16s;white-space:nowrap}
+button:focus-visible{outline:3px solid var(--gold)}
+button:hover{background:#fff2cc2e}
+svg{width:21px;height:21px;stroke:currentColor;fill:none;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
+.title{gap:15px;filter:drop-shadow(0 1px 5px #0b181d70)}
+.title>svg{width:47px;height:53px;stroke-width:1.6}
+h1{font:700 1.78rem/1.15 var(--serif);margin:0;letter-spacing:.09em}
+h1 span{font:normal 1.96rem Georgia,serif;letter-spacing:.04em;color:#ffdf9f}
+small{display:block;font:600 .75rem/1.5 system-ui,sans-serif;letter-spacing:.25em}
+.title small{margin-top:3px;letter-spacing:.32em}
+.glass,.round,#fps,nav{background:var(--glass);border:1px solid var(--rule);box-shadow:0 4px 18px #0002;backdrop-filter:blur(12px)}
+.tools{gap:9px}
+.round{width:43px;height:43px;border-radius:50%}
+.round:hover{background:#27494b}
+#fps{height:39px;border-radius:24px;padding:0 14px;gap:7px;font:bold .875rem ui-monospace,monospace;font-variant-numeric:tabular-nums}
+#fps svg{color:#aed5ad;width:19px}
+#fps span{font:600 .75rem system-ui;opacity:.8}
+.place{text-shadow:0 2px 5px #061c24;pointer-events:none}
+.place .row{gap:9px;justify-content:start;color:#ffe1ab;letter-spacing:.18em;font-weight:600;font-size:.875rem}
+.place .row:before{content:"";width:26px;height:2px;background:var(--gold)}
+.place strong{display:block;font:700 2.05rem/1.55 var(--serif);letter-spacing:.12em}
+.place small{letter-spacing:.17em;font-weight:500}
+.center{position:absolute;left:50%;transform:translateX(-50%);display:flex;align-items:center;flex-direction:column;gap:13px}
+nav{border-radius:40px;padding:5px;gap:3px}
+nav button{padding:0 19px;border-radius:27px;height:43px;font-weight:600;letter-spacing:.04em}
+nav button[aria-pressed=true]{background:var(--gold);color:var(--ink)}
+.keys{gap:14px;font-weight:500;font-size:.875rem;text-shadow:0 1px 5px #111;white-space:nowrap}
+.key{gap:6px}.key svg{width:17px;height:19px}kbd{padding:2px 6px;border:1px solid #fff7;border-radius:5px;font:600 .75rem ui-monospace,monospace;background:#15292970}
+#compass{width:82px;height:82px;position:relative;border-radius:50%;padding:0}
+#dial{width:100%;height:100%;stroke-width:1;overflow:visible}
+#dial text{fill:#ffdfa2;font:700 15px Georgia;stroke:none}
+#toast,#loading{position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);border-radius:14px;padding:15px 23px;text-align:center;pointer-events:none;max-width:90vw}
+#toast{top:22%;font-size:.9375rem;transition:opacity .2s;opacity:0;border-radius:30px}
+#loading{width:max-content}
+dialog{border:1px solid #ebd6ad55;border-radius:20px;background:#12292afa;color:#fff8e8;max-width:min(90vw,490px);padding:26px 30px 25px;box-shadow:0 20px 80px #06141455;max-height:90dvh;user-select:text}
+dialog::backdrop{background:#07161769;backdrop-filter:blur(4px)}
+dialog h2{font:700 1.6rem var(--serif);margin:0 0 14px;letter-spacing:.08em}
+dialog .round{position:absolute;top:18px;right:18px;width:35px;height:35px}
+dialog p{line-height:1.7;margin:.6em 0;color:#e3e7de}
+dl{display:grid;grid-template-columns:auto 1fr;gap:10px 18px;padding:16px 0;border-block:1px solid var(--rule)}
+dt,a{color:var(--gold)}dd{margin:0}dialog a{font-size:.9rem}
+#go{margin-top:18px;background:var(--gold);color:var(--ink);width:100%;font-weight:bold;border-radius:24px;padding:11px}
+#stick{display:none;position:fixed;bottom:120px;left:6vw;width:104px;height:104px;border-radius:50%;background:#0e252843;border:1px solid #fff9;touch-action:none;place-items:center}
+#stick div{border-radius:50%;background:#fff4d9bc;width:42px;height:42px;pointer-events:none}
+#aim{position:fixed;inset:50% auto auto 50%;width:5px;height:5px;border-radius:50%;background:white;box-shadow:0 0 0 1px #1117;display:none;pointer-events:none}
+.locked #aim{display:block}.locked #view{cursor:none}
+.touch{display:none}
+@media(pointer:coarse){.touch{display:flex}.desktop{display:none!important}body:not(.bird) #stick{display:grid}}
+@media(max-width:800px){
+header,footer{left:16px;right:16px}header{top:max(env(safe-area-inset-top),17px)}
+.title{gap:8px}.title>svg{width:32px;height:42px}h1{font-size:1.28rem}h1 span{font-size:1.38rem}.title small{letter-spacing:.15em;font-size:.65rem}
+.round{width:37px;height:37px}.tools{gap:5px}#fps{font-size:.8rem;gap:4px;height:33px;padding:0 9px}
+#fps svg{display:none}#compass{width:60px;height:60px}
+.place strong{font-size:1.45rem}.place small{font-size:.68rem}.place .row{font-size:.8rem}
+nav button{padding:0 13px;font-size:.9rem;height:38px}
+footer{bottom:max(18px,env(safe-area-inset-bottom))}
+}
+@media(max-width:680px){
+.center{position:static;transform:none;gap:8px}.place{position:absolute;bottom:calc(100% + 13px)}
+.place small,.place .row{display:none}.place strong{font-size:1.38rem}.keys{gap:8px;font-size:.8rem}
+#compass{position:absolute;right:0;bottom:calc(100% + 12px);width:50px;height:50px}
+footer{justify-content:center}#stick{bottom:170px}.tools{gap:5px}#fps{position:absolute;right:0;top:46px}
+}
+@media(max-height:500px){#stick{bottom:84px;left:20px;width:88px;height:88px}.place{display:none}.keys{display:none}.center{position:absolute;left:50%;transform:translateX(-50%)}footer{justify-content:flex-end;bottom:12px}#compass{position:static}}
+#film{border-radius:22px;min-width:81px;width:auto;gap:7px;padding:0 13px}
+#film svg{width:18px;height:18px}
+body.clean footer,body.clean #shade,body.clean .title,body.clean .tools>:not(#clean),body.clean #aim{display:none}
+body.clean header{justify-content:flex-end}
+body.clean #clean{opacity:.12}body.clean #clean:hover,body.clean #clean:focus-visible{opacity:1}
+@media(max-width:800px){#film{min-width:0;width:37px;padding:0}#filmLabel{display:none}}
+@media(max-width:440px){.tools{gap:4px}.tools .round,#film{width:33px;height:33px}.title>svg{display:none}.title small{font-size:.60rem}.title h1{font-size:1.12rem}.title h1 span{font-size:1.18rem}#fps{top:39px}}
+@media(max-width:360px){#full{display:none}}
+.title{color:#172b30;background:#fffdf2ed;padding:11px 17px 10px 13px;border-radius:4px;gap:11px;filter:drop-shadow(0 3px 9px #151e251a)}
+.title>svg{height:44px;width:39px}h1{font-size:1.46rem}h1 span{color:#955137;font-size:1.56rem}
+.title small{font-size:.686rem;letter-spacing:.231em}
+#archive,#return{display:none}
+.compare #shade,.compare header,.compare footer,.compare #stick,.compare #toast{display:none!important}
+.compare #archive{display:block;position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);box-shadow:0 0 0 200vmax #182725;--cut:50%;background:none}
+.compare #return{display:flex;position:fixed;bottom:1.15vh;left:50%;transform:translateX(-50%);background:#fff4d6;color:#193334;border-radius:22px;font-weight:600;height:min(43px,6.3vh);padding:0 17px}
+#archive img{width:100%;height:100%;clip-path:inset(0 calc(100% - var(--cut)) 0 0);pointer-events:none}
+#archive .bar{position:absolute;inset:0 auto 0 var(--cut);width:2px;background:white;box-shadow:0 0 3px #0006;pointer-events:none}
+#archive .bar b{position:absolute;top:50%;left:0;transform:translate(-50%,-50%);border-radius:50%;background:#fff7de;color:#173433;padding:9px;letter-spacing:.1em;box-shadow:0 2px 15px #0005;font-size:16px}
+#split{position:absolute;inset:0;opacity:0;cursor:ew-resize;width:100%;height:100%;margin:0;touch-action:none}
+#archive label{position:absolute;bottom:101.2%;left:0;right:0;display:flex;justify-content:space-between;align-items:center;font-size:clamp(.8rem,2vh,1rem);color:#fffbf1}
+#archive label span{font-size:.84em;color:#efe4be}
+#compare{color:#ffdda4}
+#guide{max-width:min(92vw,620px)}#guide a{display:inline-block;margin:.2em .64em .24em 0}
+#guide strong{color:var(--gold)}
+#peopleSetting{display:flex;gap:8px;align-items:center;cursor:pointer;margin:12px 0 16px}#peopleSetting input{height:18px;width:18px;accent-color:#f5ce86}
+.keys{text-shadow:0 1px 4px #000,0 0 13px #172126}
+@media(min-width:801px) and (max-width:1040px){nav button{padding:0 11px}.place small{letter-spacing:.09em}}
+@media(max-width:800px){.title{padding:7px 9px}.title>svg{display:none}.title h1,.title h1 span{font-size:1.12rem}.title small{font-size:.55rem}nav button{padding:0 10px}#stops svg{display:none}.place small{display:none}}
+@media(max-width:680px){.center{width:100%}nav{width:100%;max-width:435px;justify-content:space-around}nav button{padding:0 8px;font-size:.86rem;letter-spacing:0}nav svg{display:none}header,footer{left:10px;right:10px}.tools{gap:4px}#archive label span{font-size:.75rem}}
+@media(max-width:375px){nav button{padding:0 5px;font-size:.79rem}.tools .round,#film{width:30px;height:30px}}
+@media(max-height:490px){.center{width:min(65vw,465px)}.place{display:none}#archive label{font-size:.7rem}#archive label span{display:none}#return{font-size:.78rem}}
+#fps,#atlas{display:none}
+.bird:not(.compare):not(.clean) #atlas{display:block;position:fixed;inset:0;pointer-events:none}
+.landmark{position:absolute;white-space:nowrap;transform:translate(-50%,-100%);font:600 .93rem var(--serif);letter-spacing:.065em;color:#142f2e;border-radius:3px;background:#fffdf1f2;padding:7px 11px;box-shadow:0 3px 14px #30251836}
+.landmark:first-child{color:#fff5e7;background:#8c4532}
+.landmark:after{content:"";position:absolute;top:100%;left:calc(50% - 5px);border:5px solid transparent;border-top-color:#fffdf1f2}.landmark:first-child:after{border-top-color:#8c4532}
+@media(max-width:609px){.landmark{font-size:.78rem;letter-spacing:0;padding:5px 7px}}
+#archive img{display:block}
+#shade{background:linear-gradient(#122a3922,transparent 14%,transparent 79%,#10243080)}
+@media(max-width:390px){.title small{font-size:.46rem}.title h1,.title h1 span{font-size:1rem}}
+@media(max-width:346px){.title h1 span{display:none}.title small{letter-spacing:.05em}}
+#scenes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+#scenes button{border:1px solid #fff3;background:#fff1;border-radius:5px;font-size:.94rem;padding:10px 2px;color:#fff4e0}
+#scenes button:hover,#scenes button:focus{background:#f5ce86;color:#182725}
+.landmark{pointer-events:auto}.landmark:hover{background:#ffe0a5;color:#132727}
+@media(max-width:500px){#scenes{grid-template-columns:repeat(2,minmax(0,1fr))}dialog{padding:21px 17px}dialog h2{font-size:1.25rem}}
+@media(max-width:950px){.place strong{font-size:1.25rem}.place small{font-size:.58rem;letter-spacing:.01em}}
+</style>
+</head>
+<body>
+<canvas id="view" tabindex="0" aria-label="畢打街三維街景，WASD 行走，方向鍵轉向"></canvas>
+<div id="shade"></div><div id="atlas"></div>
+<header>
+<div class="title">
+<svg viewBox="0 0 44 54" aria-hidden="true"><path d="M21 9 32 2H18M6 12Q22 6 38 12V42Q22 46 6 42ZM6 24H38M6 27H38M6 36H38M16 11V24M28 11V24M16 27V36M28 27V36M13 44 6 52M31 44 38 52M10 48H34M5 14H39M3 39H5M39 39H41"/><circle cx="22" cy="40" r="2" fill="currentColor"/></svg>
+<div><h1>重返香港 <span>1930s</span></h1><small>HONG KONG REVISITED</small></div></div>
+<div class="row tools">
+<div id="fps" title="最近渲染幀率，靜止時暫停更新"><svg viewBox="0 0 24 24"><path d="M2 13h4l3-8 5 14 3-9 2 3h3"/></svg><b id="rate">–</b><span>FPS</span></div>
+<button class="round" id="film" title="切換至黑白 (C)" aria-label="黑白菲林" aria-pressed="false"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.4"/><path fill="currentColor" d="M12 2.6a9.4 9.4 0 0 1 0 18.8Z"/></svg><span id="filmLabel">彩色</span></button>
+<button class="round" id="clean" title="隱藏或顯示介面 (P)" aria-label="隱藏或顯示介面"><svg viewBox="0 0 24 24"><path d="M3 7h4l2-3h6l2 3h4a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1Z"/><circle cx="12" cy="13" r="4"/></svg></button>
+<button class="round" id="reset" title="返回起點 (R)" aria-label="返回起點"><svg viewBox="0 0 24 24"><path d="M3 11a9 9 0 1 1 2 7M3 4v7h7"/></svg></button>
+<button class="round" id="help" title="操作及歷史參考 (H)" aria-label="操作及歷史參考"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9 9a3 3 0 1 1 5 2.25c-1 .8-2 1.1-2 2.5M12 17h.01" stroke-width="2.2"/></svg></button>
+<button class="round" id="full" title="全螢幕 (F)" aria-label="全螢幕"><svg viewBox="0 0 24 24"><path d="M4 9V4H9M15 4H20V9M20 15V20H15M9 20H4V15"/></svg></button>
+</div></header>
+<footer>
+<div class="place"><div class="row">中環</div><strong id="here">畢打街</strong><small id="hereEn">PEDDER STREET</small></div>
+<div class="center">
+<div class="keys desktop" id="tips"></div><div class="keys touch" id="mobileTips">左手行走 · 右手拖動畫面轉向</div>
+<nav aria-label="視角">
+<button id="walk" aria-pressed="true"><svg viewBox="0 0 24 24"><circle cx="14" cy="4" r="2"/><path d="m5 13 2-4 5-1 4 5 4 1M12 8l-2 6 5 3 1 5M10 14l-1 4-4 3" stroke-width="2"/></svg>街道漫遊</button>
+<button id="air" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="m2 8 10-5 10 5-10 5ZM2 12l10 5 10-5M2 16l10 5 10-5"/></svg>鳥瞰全景</button>
+<button id="stops" title="切換取景點 (T)"><svg viewBox="0 0 24 24"><path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.7"/></svg>換景點</button>
+<button id="compare" title="原相對照 (B)"><svg viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M12 2v20M2 17l5-5 5 5 4-4 6 5"/><circle cx="7" cy="9" r="1"/></svg>原相對照</button>
+</nav></div>
+<button id="compass" class="round" aria-label="重設方向" title="重設方向"><svg id="dial" viewBox="-45 -45 90 90"><circle r="39" stroke="#f5dfb0" opacity=".6" stroke-dasharray="1 4.105"/><path d="M-39 0h6M39 0h-6M0 39v-6"/><text x="0" y="-23" text-anchor="middle">N</text><path fill="#f3c576" stroke="none" d="M0-19 7 1 0-2-7 1Z"/><path fill="#fff8e5" stroke="none" d="M0 20 7 2 0-1-7 2Z"/></svg></button>
+</footer>
+<div id="stick"><div></div></div><div id="aim"></div>
+<div id="toast" role="status" class="glass"></div>
+<div id="loading" class="glass">正在建立中環街景…</div>
+<div id="archive"><label for="split">參考原相<span>左右拖曳分界線</span>3D 復原</label><img draggable="false" src="./dist/pedder-reference.webp" alt="郵政總局在德輔道中與畢打街交界的歷史照片"><div class="bar"><b>Ⅱ</b></div><input type="range" min="0" max="100" value="50" id="split" aria-label="原相佔比"></div>
+<button id="return">返回漫遊</button>
+<dialog id="guide"><button class="round" id="close" aria-label="關閉">✕</button>
+<h2>畢打街與郵政總局</h2>
+<div id="scenes" aria-label="選擇取景點"></div>
+<p>按地名直達取景點。用滾輪或雙指放大建築細節，按 R 返回原相位置。</p>
+<p>從德輔道中向西北望，轉角有八角塔的紅磚大樓是<strong>第三代郵政總局</strong>。它於 1911 年啟用，地下是花崗石拱廊，樓上可見紅磚與淺色石帶，原址即今日環球大廈。</p>
+<p>隔着畢打街，弧形轉角有「CANADIAN PACIFIC」招牌的是<strong>於仁行</strong>。沿畢打街向南望，另有告羅士打行的鐘樓及怡和大廈。向北則通往當時的海旁。</p>
+<p><strong>復原範圍</strong>　依所附相片重建郵局東南角及兩面街牆。根據當年建築記錄，一樓以上設有約 60 呎乘 50 呎的天井。角樓比例、層高、取景位置、門窗細節和色彩屬推算。相片確切年份未核實，鄰樓、海旁、人物及交通採簡化示意。街道長度、斜角及樓宇佔地均為估算，尚未作實地座標定位。未有照片佐證的遠景，只展示街廓的大致高度。</p>
+<p><strong>遮打道口</strong>　1933 年的照片可以辨認於仁行的船公司招牌，以及亞歷山大行的屈臣氏招牌。圓角外牆、店舖位置及拱廊依相片推算。</p>
+<p><strong>畢打街南段</strong>　向皇后大道中走，右邊的畢打行有三個拱口和中央山花，再前面是華人行。左邊靠街尾的是香港大酒店南翼，前方圓頂的是亞細亞行。部分背面、屋頂、遠景、車輛及行人位置屬推算。遠處樓宇採簡化處理。</p>
+<p><strong>原相對照</strong>　左邊是參考照片，右邊是對準角樓的黑白模型。拖動分界線可比較輪廓，返回後會回到原來的位置。</p>
+<label id="peopleSetting"><input type="checkbox" checked id="people"> 顯示街上行人</label>
+<dl class="desktop"><dt>W A S D</dt><dd>行走，按住 Shift 加快</dd><dt>滑鼠</dt><dd>拖曳環視，輕按鎖定視角，Esc 解除</dd><dt>T ／ B</dt><dd>換景點 ／ 原相對照</dd><dt>V</dt><dd>切換鳥瞰，拖曳旋轉、滾輪縮放、點路面落街</dd><dt>J</dt><dd>顯示或隱藏行人</dd><dt>C ／ P</dt><dd>彩色與黑白 ／ 隱藏或顯示介面</dd><dt>R ／ F ／ H</dt><dd>返回原位 ／ 全螢幕 ／ 導覽</dd></dl>
+<p class="touch">左手搖桿行走，右手拖動環視，鳥瞰時雙指縮放。半圓圖示切換色彩，相機圖示隱藏介面。</p>
+<a target="_blank" rel="noopener noreferrer" href="https://www.cityintime.hk/tc/article/central-pedder-street-ca-1930/">城市景昔 · 1930 年代畢打街</a>
+<a target="_blank" rel="noopener noreferrer" href="https://www.grs.gov.hk/ws/online/postman/tc/ref2.html">政府檔案處 · 郵政總局</a>
+<a target="_blank" rel="noopener noreferrer" href="https://gwulo.com/comment/7856">Gwulo · 郵局建築記錄</a>
+
+<a target="_blank" rel="noopener noreferrer" href="https://gwulo.com/media/14197">Gwulo · 1937 年街口</a>
+<a target="_blank" rel="noopener noreferrer" href="https://hpcbristol.net/visual/FH01-313">布里斯托大學 · 1933 年遮打道口</a>
+<a target="_blank" rel="noopener noreferrer" href="https://gwulo.com/media/38201">亞歷山大行外觀</a>
+<a target="_blank" rel="noopener noreferrer" href="https://www.aab.gov.hk/filemanager/aab/common/historicbuilding/en/207_Appraisal_En.pdf">畢打行歷史評估</a>
+<a target="_blank" rel="noopener noreferrer" href="https://gwulo.com/media/17574">1932 年華人行</a>
+<a target="_blank" rel="noopener noreferrer" href="https://gwulo.com/media/53042">1930 年代畢打街南望</a>
+<a target="_blank" rel="noopener noreferrer" href="https://gwulo.com/media/15054">畢打街北望</a>
+<button id="go">返回街景</button></dialog>
+<script src="./dist/app.js"></script>
+</body></html>

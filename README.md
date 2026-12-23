@@ -14,8 +14,10 @@
 | `tsing-fat-tv-player/` | 辦公室電視看板專用播放器（Windows 10/11） | Windows PowerShell 5.1 + 原生 WPF（免安裝綠色版） | 本機執行（見 `使用說明.txt`） |
 | `office-photo-booth/` | Office Photo Booth 辦公室即影即有工作站（手機拍攝及列印版） | Node.js 22+ TypeScript + Windows 列印腳本 + 本機 HTTP/HTTPS 手機收相 | 本機執行（見 `docs/手機拍攝操作卡.md` 及 `office-photo-booth-mobile-print-win-x64.zip`） |
 | `community-job-board/` | 社區街坊招聘廣告工具（三板原頁版，家庭入息初篩及列印） | Google Colab Python 3 + Playwright + BeautifulSoup + PyMuPDF + openpyxl | Google Colab 執行（見 `community-job-board/PROJECT.md`） |
+| [`central-1930/`](./central-1930/) | 1930 年代中環畢打街 3D 漫遊、鳥瞰地標及原相對照 | Three.js + WebGL 2 + esbuild | [進入街景](https://melgo24.github.io/hin-ai-apps/central-1930/) |
 
 ## 測試指令
 - 活動看板及預約系統單元測試（29 項）：`node --test office-event-board/tests/*.mjs`
 - Windows 巴士小工具單元測試（40 項）：`powershell -NoProfile -ExecutionPolicy Bypass -File tsing-fat-bus-widget/tests/BusEtaLogic.Tests.ps1`
 - Windows 電視看板播放器單元測試（34 項）：`powershell -NoProfile -ExecutionPolicy Bypass -File tsing-fat-tv-player/tests/TvPlayerLogic.Tests.ps1`
+- 畢打街 3D 漫遊測試可在 `central-1930/` 執行 `npm ci` 及 `npm test`。
