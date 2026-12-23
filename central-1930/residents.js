@@ -23,7 +23,7 @@ export function residents({add,rod,ball,post,box,frame,solid,shadeGround,sidewal
     shadeGround(x,z,1.14,1.54,y+.009);
     const long=index%3===1,umbrella=long&&index%2===1;
     const scale=long?.93:1+(index%4)*.014;
-    const step=index%4===0?.035:.176;
+    const step=index%4===0?.035:.103+.024*(index%4);
     const color=dress[index%dress.length],bottom=trousers[index%4];
     const h=scale*1.44+y;
     // torso, collar, overlapping placket and hem
@@ -74,6 +74,15 @@ export function residents({add,rod,ball,post,box,frame,solid,shadeGround,sidewal
         for(let j=0;j<2;j++)rod(-.257,handY,handZ,-.32,handY-.19,handZ+(j-.5)*.308,.009,0x57412c);
       }
     }
+    if(!long&&index%4===0){
+      box(0,h-.113,.133,.047,.082,.025,0x69402c);
+      box(0,h-.277,.14,.055,.27,.015,0x543331,-.023);
+    }
+    if(!long&&index%4===3){
+      box(-.17,h-.471,.09,.06,.63,.057,0x674932,-.08,0,-.28);
+      box(-.214,h-.645,.103,.282,.21,.11,0x583d2d);
+      box(-.214,h-.595,.171,.292,.109,.027,0x927451);
+    }
     add(head,skin,0,h,.017,1,1,1.14);
     add(hair,black,0,h+.14,-.004,1.012,.886,1.254);
     for(const s of [-1,1])ball(s*.078,h+.131,.012,.033,.071,.108,black);
@@ -107,7 +116,7 @@ export function residents({add,rod,ball,post,box,frame,solid,shadeGround,sidewal
     [2.13,11.684,.062],[1.67,10.857,.04],[-.092,11.87,2.91],[-2.15,10.44,.175],
     [5.143,7.119,-1.811],[8.961,-22,-.511],[15.65,-36,.041],
     [18.68,29.95,3.602],[18.06,30.03,3.16],[6.02,23.86,2.446],[5.42,26.16,2.91],
-    [14.805,21.59,1.123],[14.279,20.781,.806],[12.336,34.296,1.664],
+    [16.31,22.89,1.123],[15.95,20.28,.806],[12.336,34.296,1.664],
     [33.139,1.052,1.685],[32.375,1.649,1.611],[-16.22,6.52,1.45],
     [9.07,10.75,-.16],[9.05,11.82,-.4],[10.07,11.55,-.88],[10.86,10.77,.12],
     [5.05,-13.727,1.091],[4.38,-12.94,2.05],[3.81,-9.8,.684],

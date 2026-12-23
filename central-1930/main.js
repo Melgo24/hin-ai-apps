@@ -1,21 +1,28 @@
 import * as T from 'three';
+import {graphics,profiles,chooseQuality,bufferScale,adaptiveScale,fallback} from './quality.js';
 import {makeCamera} from './photo.js';
 import {buildCity} from './city.js';
 
 const $=id=>document.getElementById(id);
 const canvas=$('view'), guide=$('guide'), PI=Math.PI;
 function init(){
-  let renderer;
-  try{renderer=new T.WebGLRenderer({canvas,antialias:false,powerPreference:'high-performance'})}
-  catch(e){$('loading').textContent='未能開啟 WebGL 2。請在 Chrome 或 Edge 開啟圖像加速，再重新載入。';return}
-  const expose=makeCamera(renderer);
+  const gl=graphics(canvas);
+  if(!gl||gl.isContextLost())return fallback('瀏覽器未能啟動 WebGL 2。可先睇街景截圖，開啟硬件加速後再試。');
+  const renderer=new T.WebGLRenderer({canvas,context:gl,antialias:false});
+  const mobile=matchMedia('(pointer: coarse)').matches;
+  const limit=Math.min(gl.getParameter(gl.MAX_TEXTURE_SIZE),gl.getParameter(gl.MAX_RENDERBUFFER_SIZE));
+  const query=new URLSearchParams(location.search);
+  let pref=query.get('quality');
+  try{pref=pref||localStorage.getItem('central1930.quality')}catch{}
+  let quality=chooseQuality(pref,mobile,limit);
+  let profile=profiles[quality],expose=makeCamera(renderer,profile);
   let mono=false, comparing=false;
   renderer.shadowMap.enabled=true;
   renderer.shadowMap.type=T.PCFSoftShadowMap;
   renderer.shadowMap.autoUpdate=false;renderer.shadowMap.needsUpdate=true;
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(58,1,.065,390);
   scene.background=new T.Color(0xf9ead2);
-  scene.fog=new T.FogExp2(0xd5dce3,.0059);
+  scene.fog=new T.FogExp2(0xbfd1df,.0039);
   const sky=new T.Mesh(new T.SphereGeometry(295,40,24),new T.ShaderMaterial({
     side:T.BackSide,depthWrite:false,
     vertexShader:`varying vec3 dir;
@@ -34,14 +41,14 @@ function init(){
         #include <colorspace_fragment>
       }`
   }));scene.add(sky);
-  scene.add(new T.HemisphereLight(0xeff6ff,0xf8e6ca,1.71));
-  const sun=new T.DirectionalLight(0xfff2df,3.72);
-  sun.position.set(-29,100,69);sun.castShadow=true;scene.add(sun);
+  scene.add(new T.HemisphereLight(0xe5f0ff,0xf6daba,1.43));
+  const sun=new T.DirectionalLight(0xfff1d9,3.49);
+  sun.position.set(51,99,63);sun.castShadow=true;scene.add(sun);
   const shadow=sun.shadow;
-  shadow.mapSize.set(3072,3072);
-  Object.assign(shadow.camera,{left:-113,right:113,bottom:-125,top:125,near:2,far:298});
-  shadow.camera.updateProjectionMatrix();shadow.bias=-.00016;shadow.normalBias=.031;
-  const {blockers:obstacles,setPeople,sidewalk}=buildCity(scene);
+  shadow.mapSize.set(profile.shadow,profile.shadow);
+  Object.assign(shadow.camera,{left:-102,right:102,bottom:-105,top:107,near:1,far:315});
+  shadow.camera.updateProjectionMatrix();shadow.bias=-.00012;shadow.normalBias=.027;
+  const {blockers:obstacles,setPeople,sidewalk,updateDetail}=buildCity(scene);
   const viewpoints=[
     ['chater',13.48,10.37,-1.251,.288,1.059,'遮打道口','CHATER ROAD','於仁行與亞歷山大行'],
     ['south',12.32,7.178,PI+.004,.195,1.45,'畢打街南望','PEDDER STREET','皇后大道中方向 · 亞細亞行圓頂'],
@@ -112,13 +119,35 @@ function init(){
   }
   let heading=0,pitch=0,air=false,azimuth=0,elevation=0,radius=0,zoom=1;
   const keys=new Set(),joystick=new T.Vector2(),pointers=new Map(), target=new T.Vector3(13,5,26.5);
-  let dirty=true,baseRatio=1;
+  let dirty=true,baseRatio=1,scale=1,activeScale=1,paused=false,failed=false,restoreTimer;
+  let frames=0,lastFPS=0,prev=0,lastChange=0;
+  function changeQuality(key,save=false){
+    quality=chooseQuality(key,mobile,limit);profile=profiles[quality];
+    $('quality').value=quality;
+    canvas.dataset.quality=quality;
+    if(save)try{localStorage.setItem('central1930.quality',quality)}catch{}
+    expose.dispose();
+    expose=makeCamera(renderer,profile);
+    if(shadow.map){shadow.map.dispose();shadow.map=null}
+    shadow.mapSize.set(profile.shadow,profile.shadow);
+    renderer.shadowMap.needsUpdate=true;
+    frames=lastFPS=0;scale=activeScale=1;
+    resize();
+  }
+  $('quality').value=canvas.dataset.quality=quality;
+  $('quality').onchange=e=>changeQuality(e.target.value,true);
+  $('metrics').onchange=e=>document.body.classList.toggle('metrics',e.target.checked);
+  function outputSize(){
+    renderer.setPixelRatio(baseRatio*activeScale);
+    $('resolution').textContent=canvas.width+' × '+canvas.height+'　陰影 '+profile.shadow+'　WebGL 2';
+    dirty=true;
+  }
   const locked=()=>document.pointerLockElement===canvas;
   function resize(){
     if(air)redrawCamera();else alignCamera();
-    baseRatio=Math.min(devicePixelRatio,1.6,Math.sqrt(2500000/(innerWidth*innerHeight)));
-    renderer.setPixelRatio(baseRatio);dirty=true;
-    renderer.setSize(innerWidth,innerHeight,false);
+    baseRatio=bufferScale(profile,innerWidth,innerHeight,devicePixelRatio,limit);
+    renderer.setDrawingBufferSize(innerWidth,innerHeight,baseRatio*activeScale);
+    outputSize();
   }
   window.addEventListener('resize',resize);resize();
   function redrawCamera(){
@@ -132,7 +161,7 @@ function init(){
       scene.fog.density=.0023;
     }else{
       camera.position.copy(eye);camera.rotation.set(pitch,heading,0,'YXZ');
-      scene.fog.density=.0059;
+      scene.fog.density=.0039;
     }
     sky.position.copy(camera.position);$('dial').style.transform='rotate('+(air?azimuth:heading)+'rad)';
   }
@@ -224,13 +253,16 @@ function init(){
   }
   function showArchive(){
     if(comparing)return;
-    saved={eye:eye.clone(),heading,pitch,shift,air,azimuth,elevation,zoom,mono,lens,cn:$('here').textContent,en:$('hereEn').textContent};
+    saved={clean:document.body.classList.contains('clean'),eye:eye.clone(),heading,pitch,shift,air,azimuth,elevation,zoom,mono,lens,cn:$('here').textContent,en:$('hereEn').textContent};
     comparing=true;mono=true;document.body.classList.remove('clean');document.body.classList.add('compare');
+    const img=photo.querySelector('img');
+    if(!img.hasAttribute('src'))img.src='./dist/pedder-reference.webp';
     reset();$('split').focus();
   }
   function closeArchive(){
     if(!comparing)return;
     comparing=false;document.body.classList.remove('compare');
+    document.body.classList.toggle('clean',saved.clean);
     eye.copy(saved.eye);({heading,pitch,shift,mono,lens}=saved);place(saved.cn,saved.en);changeView(saved.air);
     ({azimuth,elevation,zoom}=saved);redrawCamera();canvas.focus();
   }
@@ -289,7 +321,8 @@ function init(){
   window.addEventListener('blur',clearInput);
   document.addEventListener('visibilitychange',clearInput);
   document.addEventListener('keydown',e=>{
-    if(e.metaKey||e.ctrlKey||e.altKey)return;
+    if(failed||paused||e.metaKey||e.ctrlKey||e.altKey)return;
+    if(e.target.tagName==='SELECT')return;
     if(!comparing&&e.code==='KeyH'&&!e.repeat)toggleHelp();
     if(comparing){if(!e.repeat&&(e.code==='Escape'||e.code==='KeyB'))closeArchive();return}
     if(guide.open)return;
@@ -347,34 +380,28 @@ function init(){
   const view=new URLSearchParams(window.location.search).get('view');
   if(view==='photo')showArchive();else if(view==='map')changeView(true);else if(view)jump(view,false);
   const down=key=>Number(keys.has(key));
-  let prev=performance.now(),frames=0,lastFPS=prev;
-  let lastChange=prev, initialRun=true, reduced=false, slow=false;
   const hold=new T.Vector3();
   function finishFrame(now){
     if(dirty)lastChange=now;
     const moving=now-lastChange<240;
-
-    const lower=slow&&moving&&!initialRun;
-    if(lower!==reduced){
-      renderer.setPixelRatio(baseRatio*(lower?.64:1));
-      reduced=lower;
-      dirty=true;
-    }
-    if(dirty||initialRun||moving){
-      expose(scene,camera,mono,air);
-      dirty=false;
-      frames++;
-      if((now-lastFPS>750 && frames>=2)||(!moving&&initialRun&&frames>=25)){
-        const fps=Math.max(1,Math.round(frames*1000/Math.max(1,now-lastFPS)));
-        $('rate').textContent=fps;if(!reduced||fps>42)slow=fps<23;
-        frames=0;lastFPS=now;initialRun=false;
-      }
-    }else{
+    const desired=moving?scale:1;
+    if(activeScale!==desired){activeScale=desired;outputSize()}
+    if(!dirty&&!moving){frames=lastFPS=0;return}
+    updateDetail(camera,profile.detail,air);
+    expose(scene,camera,mono,air);dirty=false;
+    if(!lastFPS){lastFPS=now;return}
+    frames++;
+    if(now-lastFPS>=800){
+      const fps=frames*1000/(now-lastFPS);
+      $('rate').textContent=Math.round(fps);
+      scale=adaptiveScale(scale,fps,mobile);
       frames=0;lastFPS=now;
     }
   }
   function tick(now){
-    const dt=Math.min(.09,(now-prev)/1000);prev=now;
+    if(paused||failed)return;
+
+    const dt=Math.max(0,Math.min(.075,(now-prev)/1000));prev=now;
     if(!guide.open&&!comparing){
       const dx=down('KeyD')-down('KeyA')+joystick.x,dy=down('KeyW')-down('KeyS')-joystick.y;
       const dH=down('ArrowRight')-down('ArrowLeft'),dV=down('ArrowDown')-down('ArrowUp');
@@ -383,7 +410,7 @@ function init(){
       if(air){
         if(dx||dy)turn(dx,-dy,dt);
       }else{
-        const v=dt*(keys.has('ShiftLeft')||keys.has('ShiftRight')?5.4:2.45)/Math.max(1,Math.hypot(dx,dy));
+        const v=dt*(keys.has('ShiftLeft')||keys.has('ShiftRight')?3.9:1.52)/Math.max(1,Math.hypot(dx,dy));
         move((dx*Math.cos(heading)-dy*Math.sin(heading))*v,(-dx*Math.sin(heading)-dy*Math.cos(heading))*v);
         eye.y=T.MathUtils.damp(eye.y,1.65+(sidewalk(eye.x,eye.z)?.132:0),16,dt);
         if(dx||dy){
@@ -399,12 +426,50 @@ function init(){
       }
       if(eye.distanceToSquared(hold)>1e-10)redrawCamera();
     }
-    finishFrame(now);
-    requestAnimationFrame(tick);
+    try{finishFrame(now)}catch(error){
+      if(gl.isContextLost())return;
+      return fail(error);
+    }
+    frameId=requestAnimationFrame(tick);
   }
-  canvas.addEventListener('webglcontextrestored',()=>{renderer.shadowMap.needsUpdate=true;dirty=true});
-  expose(scene,camera,mono,air);$('loading').remove();
-  lastFPS=prev=performance.now();
-  requestAnimationFrame(tick);
+  function fail(error){
+    console.error(error);
+    failed=true;paused=true;clearTimeout(restoreTimer);clearInput();
+    if(locked())document.exitPointerLock();
+    fallback('未能繼續繪製 3D 街景。請關閉其他佔用圖像記憶體嘅分頁，再試低畫質。');
+  }
+  canvas.addEventListener('webglcontextlost',e=>{
+    e.preventDefault();
+    if(failed)return;
+    paused=true;clearInput();cancelAnimationFrame(frameId);
+    if(locked())document.exitPointerLock();
+    if(guide.open)guide.close();
+    $('loading').textContent='圖像連線中斷，正嘗試用低畫質恢復…';
+    $('loading').hidden=false;
+    clearTimeout(restoreTimer);
+    restoreTimer=setTimeout(()=>{
+      if(paused)fallback('圖像連線仍未恢復，你可以先睇街景截圖。');
+    },8000);
+  });
+  canvas.addEventListener('webglcontextrestored',()=>{
+    if(!paused||failed)return;
+    clearTimeout(restoreTimer);
+    try{
+      document.body.classList.remove('fallback');$('offline').hidden=true;
+      if(comparing)document.body.classList.add('compare');
+      if(air)document.body.classList.add('bird');
+      changeQuality('low');redrawCamera();paused=false;
+      prev=performance.now();finishFrame(prev);
+      $('loading').hidden=true;frameId=requestAnimationFrame(tick);
+      say('已用低畫質恢復街景，可於導覽內更改畫質');
+    }catch(error){fail(error)}
+  });
+  let frameId=0;
+  try{
+    prev=performance.now();finishFrame(prev);
+    if(gl.isContextLost())return;
+    $('loading').hidden=true;
+    frameId=requestAnimationFrame(tick);
+  }catch(error){if(!gl.isContextLost())fail(error)}
 }
-try{init()}catch(error){$('loading').textContent='未能建立街景，請重載頁面。';console.error(error)}
+try{init()}catch(error){fallback('建立街景時發生錯誤，可先睇街景截圖。');console.error(error)}

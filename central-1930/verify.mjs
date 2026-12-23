@@ -1,8 +1,7 @@
 import {strict as assert} from 'node:assert';
 import fs from 'node:fs';
-const root=process.cwd();
-const T=await import(root+'/node_modules/three/build/three.module.js');
-const {buildCity}=await import(root+'/city.js');
+import * as T from 'three';
+import {buildCity} from './city.js';
 const noop=()=>{};
 globalThis.document={createElement:()=>({getContext:()=>new Proxy({getImageData:()=>({data:[]}),createRadialGradient:()=>({addColorStop:noop})},{get:(t,key)=>t[key]||noop})})};
 const scene=new T.Scene();

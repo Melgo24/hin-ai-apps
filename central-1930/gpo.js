@@ -4,7 +4,7 @@ import * as T from 'three';
 export function postOffice({frame,box,add,post,ball,rod,arch,label,solid,cone,sectionName}) {
   const PI=Math.PI, rad=PI/180;
   const granite=0xc9bfad, limestone=0xe4dbca, shade=0x9e9281, keystone=0xece2cd;
-  const brick=0x99533e, roof=0x8f897e, dark=0x302e28, window=0x384344;
+  const brick=0x99533e, roof=0x76706a, dark=0x302e28, window=0x384344;
   const levels=[.14,6.37,10.62,14.77,19.62];
   const ring=new T.TorusGeometry(1,.123,6,28);
   const spindle=new T.LatheGeometry([[.054,0],[.031,.095],[.061,.25],[.025,.388],[.026,.47],[.053,.55]].map(p=>new T.Vector2(...p)),5);
@@ -57,6 +57,10 @@ export function postOffice({frame,box,add,post,ball,rod,arch,label,solid,cone,se
       post(x,y+offset,z,r*factor,thick,limestone);
     }
     box(x,y+.167,z,r*3.04,.106,r*3,granite);
+    if(r>.19)for(let i=0;i<12;i++){
+      const a=i*PI/6;
+      ball(x+1.18*r*Math.sin(a),y-.064,z+1.18*r*Math.cos(a),.082,.152,.08,granite);
+    }
   }
   function stripePier(x,y,z,w,h,d){
     box(x,y+h/2,z,w,h,d,brick);
@@ -170,6 +174,11 @@ export function postOffice({frame,box,add,post,ball,rod,arch,label,solid,cone,se
       add(halfRound,shade,0,4.114,.135,w/2,w/2,.83);
       for(const s of [-1,1])box(s*(w/2-.161),6.038,.149,.067,.469,.095,granite);
       box(0,6.034,-.1,w,.478,.38,granite);
+      for(let j=0;j<6;j++)box((j-2.5)*w/6,20.984,.202,.154,.222,.325,limestone);
+      // 塔頂疊線、菱形護牆板。塔身不移動，以保留對照照片的投影軸。
+      box(0,21.77,.17,w-.242,.582,.081,shade);
+      box(0,21.77,.222,w-.367,.479,.074,granite);
+      for(const sign of [-1,1])box(sign*(w/2-.089),21.761,.194,.157,.739,.123,limestone);
       label(0,6.025,.105,w*.953,.393,i===1?'POST OFFICE':i===2?'PEDDER  STREET':' ',0x2e2923,0xf7ead1);
       for(const j of [1,2,3]){
         const base=levels[j], height=(j===3?21.14:levels[j+1])-base;
@@ -185,6 +194,7 @@ export function postOffice({frame,box,add,post,ball,rod,arch,label,solid,cone,se
             ball(s*.521,base-.524,.289,.175,.259,.21,granite);
           }
           rail(0,base,.54,1.525);
+          for(const s of [-1,1])for(let k=0;k<3;k++)add(spindle,granite,s*.715,base+.12,.061+k*.16,1,1,1);
           for(let k=-3;k<=3;k++)box(k*.217,base-.197,.596,.097,.174,.144,limestone);
           for(const s of [-1,1])add(scroll,granite,s*.501+.095,base-.157,.084,.646,.537,.689,scrollTurn);
           for(const s of [-1,1])box(s*.722,base+.67,.196,.105,.101,.686,limestone);
@@ -204,7 +214,8 @@ export function postOffice({frame,box,add,post,ball,rod,arch,label,solid,cone,se
           post(0,base+2.468,.063,.056,3.7,granite);
           capital(0,crown-.119,.066,.063);
           for(const s of [-1,1])archivolt(s*.369,crown,.093,.325,.079,granite,9);
-          round(0,crown+.431,.171,.181,keystone);
+          ball(0,crown+.431,.145,.343,.343,.063,dark);
+          round(0,crown+.431,.205,.181,keystone);
           for(let k=0;k<5;k++)box(k*.485-.97,21.057,.086,.158,.287,.355,granite);
         }else box(0,crown+gap+.213,.046,.208,.39,.116,granite);
       }
@@ -223,6 +234,8 @@ export function postOffice({frame,box,add,post,ball,rod,arch,label,solid,cone,se
       frame(cx+2.79*Math.sin(a),cz+2.79*Math.cos(a),a);
       box(0,23.53,-.46,1.49,3.02,1.17,granite);
       box(0,23.435,.142,.908,2.137,.112,shade);
+      box(0,23.456,.203,.814,1.924,.044,0x756e62);
+      for(let i=0;i<10;i++)box(0,22.57+i*.193,.238,.77,.123,.076,0x8b8272,-.33);
       ball(0,24.455,.14,.89,.777,.116,shade);
       archivolt(0,24.372,.18,.464,.119,limestone);
       for(const s of [-1,1]){
@@ -284,6 +297,21 @@ export function postOffice({frame,box,add,post,ball,rod,arch,label,solid,cone,se
       box(x,base-.311,outward+.03,w+.008,.092,.268,shade);
       if(level>0){
         rail(x,base,outward,w);
+        if(deck||front){
+          for(const side of [-1,1]){
+            const end=x+side*(w/2-.089);
+            post(end,base+.52,outward,.124,1.03,granite);
+            post(end,base+1.053,outward,.155,.077,limestone);
+            ball(end,base+1.195,outward,.231,.266,.231,granite);
+          }
+        }
+        if(face!=='north'&&(level+index)%3!==0){
+          for(const s of [-1,1]){
+            const u=x+s*w*.38;
+            box(u,base+1.84,-1.998,.404,2.72,.096,0x583d2d);
+            for(let i=0;i<12;i++)box(u,base+.629+i*.214,-1.929,.328,.115,.066,0x3e382b,-.37);
+          }
+        }
         if(deck){
           for(const s of [-1,1]){
             add(scroll,granite,x+s*w*.368+.138,base-.192,.154,1.109,1,1,scrollTurn);
@@ -298,6 +326,12 @@ export function postOffice({frame,box,add,post,ball,rod,arch,label,solid,cone,se
         box(x-w/2,.479,-.119,w-2*width+.117,.623,.951,shade);
         for(const y of [.79,3.859,4.011])box(x-w/2,y,-.064,w-2*width+.119,.119,.915,limestone);
         arch(x,spring,-.163,width,.75,granite);
+        if(face!=='north'){
+          box(x,1.053,-2.049,w*.691,.103,.176,granite);
+          for(let q=-2;q<=2;q++)box(x+q*w*.106,3.86,-2.067,.043,1.264,.051,0x583d2d);
+          for(const s of [-1,1])post(x+s*(width+.056),2.41,.266,.088,3.02,granite);
+          if(index===3||index===9)label(x,3.19,-1.896,1.434,.25,'POST  OFFICE',0x302e28,limestone);
+        }
         add(halfRound,shade,x,spring,.353,width+.013,width+.013,1);
         for(let j=1;j<=11;j++)box(x-w*.5,.167+j*.317,.235,w-2*width-.049,.018,.025,shade);
         if(index%4===2&&face!=='north'){
@@ -308,6 +342,8 @@ export function postOffice({frame,box,add,post,ball,rod,arch,label,solid,cone,se
             box(xp,h,.359,.264,.062,.308,shade);
           }
           rod(xp,18.79,.491,xp,19.211,.055,.069,0x564937);
+          rod(xp,.43,.495,xp,.221,.731,.075,0x534a3d);
+          post(xp,18.789,.495,.146,.226,0x534a3d);
         }
         if(face!=='north'){
           box(x,4.933,-1.37,w*.814,.138,1.803,shade);
@@ -408,6 +444,10 @@ export function postOffice({frame,box,add,post,ball,rod,arch,label,solid,cone,se
     box(0,19.456,-3.09,len,.58,6.04,roof);
     for(let s of [-1,1])box(0,20.49,-3.236+s*1.584,len,.19,3.783,roof,s*.546);
     box(0,21.427,-3.236,len,.203,.274,shade);
+    for(let i=0;i<126;i++){
+      const u=len*((i+.5)/126-.5);
+      for(const s of [-1,1])rod(u,21.495,-3.236,u,19.629,-3.236+s*3.081,.043,0x635e58);
+    }
   }
   tower(0,0);tower(0,-len-4.96);
   // On the western lane, the terminal bays stay at the main cornice.

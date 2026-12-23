@@ -33,6 +33,26 @@ function makePatina(){
 }
 
 const grain=makePatina();
+// 同一張線性紋理儲存法線 XY、粗糙度及縫隙遮蔽。高度場以週期取樣，接縫可重複。
+export function makeRelief({data,width:n}){
+  const pixels=new Uint8Array(data.length);
+  const height=i=>data[i]*.55+data[i+2]*.26+data[i+3]*.19;
+  const at=(x,y)=>4*(((y+n)%n)*n+(x+n)%n);
+  for(let y=0;y<n;y++)for(let x=0;x<n;x++){
+    const i=at(x,y),h=height(i);
+    const a=height(at(x-1,y)),b=height(at(x+1,y)),c=height(at(x,y-1)),d=height(at(x,y+1));
+    pixels[i]=Math.min(255,Math.max(0,128+(a-b)*.6));
+    pixels[i+1]=Math.min(255,Math.max(0,128+(c-d)*.6));
+    pixels[i+2]=Math.min(255,111+.58*data[i]+.23*data[i+1]);
+    pixels[i+3]=255-Math.min(90,Math.max(0,(a+b+c+d)*.25-h)*1.6);
+  }
+  const map=new T.DataTexture(pixels,n,n);
+  map.wrapS=map.wrapT=T.RepeatWrapping;
+  map.magFilter=T.LinearFilter;map.minFilter=T.LinearMipmapLinearFilter;
+  map.generateMipmaps=true;map.needsUpdate=true;
+  return map;
+}
+const relief=makeRelief(grain.image);
 const common=`
 varying vec3 surface;
 varying vec3 facing;
@@ -53,9 +73,10 @@ vec3 windows(vec3 pos, vec3 ray, vec2 wobble) {
   vec3 hit=pos+travel*ray;
   vec2 st=vec2(mix(hit.x,hit.z,across),hit.y)+wobble*vec2(.27,.49);
   vec2 cell=fract(st/vec2(4.1,3.55)+vec2(.24,.56));
-  float light=.35+.65*step(.36,abs(cell.x-.5));
-  light*=.35+.65*step(.17,cell.y);
-  light+=.5*step(.95,cell.y);
+  float light=.28+.64*smoothstep(.31,.42,abs(cell.x-.5));
+  light*=.75+.25*fract(sin(dot(floor(st/vec2(4.1,3.55)),vec2(15.2,31.9)))*137.);
+  light*=.57+.43*smoothstep(.09,.20,cell.y);
+  light+=.18*smoothstep(.88,1.,cell.y);
   float wallHeight=16.3+5.51*step(.5,fract(st.x*.034));
   float sky=smoothstep(wallHeight-.3,wallHeight+.3,st.y);
   float haze=smoothstep(32.,100.,travel);
@@ -75,6 +96,9 @@ const weather=`
   vec4 stain=texture2D(patina,coord*.197);
   vec4 pores=texture2D(patina,coord*.693+vec2(.32,.22));
   vec4 dust=texture2D(patina,coord*.067+vec2(.22,.116));
+  vec4 materialSample=texture2D(relief,coord*.79);
+  float jointDepth=0.;
+  float glossPatch=0.;
   vec2 rim=min(edgeUV,1.-edgeUV);
   float edge=1.-smoothstep(.003,.082,min(rim.x,rim.y));
   float dirt=clamp((.53-stain.r)*1.1+(.51-stain.g)*.66+(.5-pores.r)*.6+(.5-dust.r)*.7,-.24,.67);
@@ -87,19 +111,25 @@ const weather=`
   float inPost=step(-45.7,min(surface.x,surface.z))*step(max(surface.x,surface.z),3.55);
   float bayLight=1.-inPost*.901*smoothstep(.17,2.26,setback)*(1.-smoothstep(18.76,19.36,surface.y));
   float wear=(pores.b-.5)*.3+(pores.a-.5)*.17;
-  float shine=pow(1.-abs(dot(ray,n)),3.);
+  float shine=pow(clamp(1.-abs(dot(ray,n)),0.,1.),3.);
   #ifdef ROAD
     vec2 road=surface.xz;
     float seam=abs(abs(road.y-9.66)-1.48);
     float nearRail=1.-smoothstep(.08,.28,abs(seam-.54));
     float cobbles=1.-smoothstep(.72,.97,seam+.075*stain.r);
-    float curb=0.;
+    float sideDist=min(abs(road.x-5.5),abs(road.x-20.5));
+    float curb=(1.-smoothstep(.08,.61,sideDist))*(smoothstep(18.,20.,road.y)-smoothstep(90.,92.,road.y));
+    curb=max(curb,(1.-smoothstep(.09,.58,min(abs(road.y-4.5),abs(road.y-17.5))))*smoothstep(8.,11.,street));
+    float run=abs(fract((road.x+stain.r*.06-1.)/3.6)-.5);
+    float wheel=(1.-smoothstep(.02,.15,abs(run-.205)))*(1.-smoothstep(6.,8.,street));
     float band=texture2D(patina,road*vec2(.16,.037)).g;
     float patches=stain.r*.33+pores.a*.18+dust.r*.34+band*.15;
     float puddle=smoothstep(.56,.67,patches+.09*curb);
-    vec3 asphalt=vec3(.368,.352,.337);
-    diffuseColor.rgb=mix(asphalt,diffuseColor.rgb,cobbles*.29);
-    diffuseColor.rgb*=clamp(1.+.41*(patches-.5)+.55*(stain.b-.5)+.19*(pores.a-.5)+.18*(band-.5)-nearRail*.17-.1*curb-.08*puddle,.19,1.7);
+    vec3 asphalt=vec3(.264,.258,.249)*(.99-.09*wheel);
+    glossPatch=clamp(.48*puddle+curb*.36+.16*wheel,0.,.82);
+    jointDepth=cobbles*(1.-smoothstep(.11,.32,diffuseColor.g))*.46;
+    diffuseColor.rgb=mix(asphalt,diffuseColor.rgb,cobbles*.58);
+    diffuseColor.rgb*=clamp(1.+.41*(patches-.5)+.55*(stain.b-.5)+.19*(pores.a-.5)+.18*(band-.5)-nearRail*.17-.29*curb-.08*puddle,.19,1.7);
     vec3 flatRay=reflect(ray,normalize(n+vec3(stain.r-.5,0.,stain.a-.5)*.145));
     vec3 glint=windows(surface,flatRay,pores.ga-.5);
     float trackWear=exp(-pow(abs(seam-.54)*7.,2.));
@@ -110,21 +140,37 @@ const weather=`
     vec2 joints=min(fract(coursing),1.-fract(coursing));
     float visible=1.-smoothstep(.5,2.5,fwidth(coursing.y));
     float lime=(1.-smoothstep(.024,.098,min(joints.x*2.8,joints.y)))*visible;
+    jointDepth=lime;
     float shade=fract(sin(dot(floor(coursing),vec2(33.1,11.7)))*2178.443);
-    diffuseColor.rgb=mix(diffuseColor.rgb*(.93+.32*(shade-.5)*visible),vec3(.585,.527,.465),.62*lime);
+    diffuseColor.rgb=mix(diffuseColor.rgb*(.93+.32*(shade-.5)*visible),vec3(.503,.413,.322),.58*lime);
     float lip=(smoothstep(.85,.954,fract(coursing.y))-smoothstep(.955,1.,fract(coursing.y)))*visible;
     diffuseColor.rgb*=bayLight*clamp(1.-.57*dirt+.83*wear-.19*lip,.54,1.22);
   #elif defined(WALK)
-    diffuseColor.rgb*=clamp(1.-dirt*.45-underArcade*.26+wear*.9,.52,1.29);
+    jointDepth=(1.-smoothstep(.1,.42,diffuseColor.g))*.78;
+    diffuseColor.rgb*=clamp(.96-dirt*.52-underArcade*.26+wear*.8,.52,1.29);
   #elif defined(PANE)
     vec3 refl=windows(surface,spec,vec2(stain.r-.5,pores.r-.5));
-    float amount=.123+shine*.229+.125*variation;
+    float amount=.16+shine*.42+.15*variation;
+    vec2 skylight=vec2(smoothstep(.05,.61,spec.y),smoothstep(-.17,.29,spec.y));
+    refl=mix(refl,vec3(.56,.76,.96)*(.92+.15*stain.r),skylight.x);
+    float curtain=step(.77,variation)*smoothstep(.18,.25,min(rim.x,rim.y)+.09*stain.g);
+    diffuseColor.rgb+=vec3(.175,.14,.091)*curtain*(.68+.32*sin(coord.x*54.));
     float shadeLine=smoothstep(.12,.71,edgeUV.y);
     float glassPane=step(.07,min(rim.x,rim.y));
     refl*=mix(.49,1.04,shadeLine)*mix(.7,1.,glassPane);
     diffuseColor.rgb*=(.34+.48*variation)*bayLight;
     totalEmissiveRadiance+=refl*bayLight*amount*(.64+.66*stain.r)*(1.-.65*edge);
     diffuseColor.rgb+=.014*bayLight*(stain.a+.5*pores.g);
+  #elif defined(SEA)
+    float ripple=texture2D(patina,coord*vec2(.084,.67)).r;
+    vec3 rn=normalize(n+vec3(.19*(pores.g-.5),0.,.31*(ripple-.5)));
+    vec3 reflected=reflect(ray,rn);
+    diffuseColor.rgb=mix(vec3(.023,.124,.133),vec3(.096,.245,.25),ripple);
+    totalEmissiveRadiance=vec3(.22,.36,.47)*shine*(.64+.55*stain.r)+
+      vec3(.95,.86,.66)*pow(max(0.,dot(reflected,normalize(vec3(-.31,.17,-1.)))),90.)*2.2;
+  #elif defined(TIMBER)
+    vec4 fibres=texture2D(patina,coord*vec2(2.05,.197));
+    diffuseColor.rgb*=clamp(.96+.57*(fibres.g-.5)+.24*(fibres.b-.5)-.25*groundLevel-.15*dirt,.46,1.35)*bayLight;
   #elif defined(LAMP)
     totalEmissiveRadiance=vec3(.85,.72,.51);
   #elif defined(LETTERING)
@@ -133,12 +179,15 @@ const weather=`
     float stone=smoothstep(.24,.58,diffuseColor.g)*smoothstep(7.45,7.96,street);
     float streak=clamp((.46-stain.g)*1.24+(.48-dust.r)*.96,0.,.39);
     float aged=clamp(1.-dirt*.34+wear*.64+(.5-variation)*.065-groundLevel*.114-edge*.05-streak*stone*.42,.53,1.17);
-    float accumulated=underArcade*.32;
+    float accumulated=underArcade*.29;
+    float wash=smoothstep(.54,.76,stain.g+.11*dust.r)*(.18+.82*groundLevel);
+    aged*=1.-stone*(.22*wash+.084*groundLevel);
+    diffuseColor.rgb*=mix(vec3(1.),vec3(.94,.91,.85),stone*groundLevel);
     float soot=1.-smoothstep(0.,.88,mod(4.99-surface.y,3.55));
     aged*=1.-stone*(.03*soot+.054*edge);
     float fleck=texture2D(patina,coord*1.06).b;
     float drips=clamp((.44-texture2D(patina,coord*vec2(.956,.35)).g)*1.32,0.,.32);
-    float minerals=1.+.4*(fleck-.5)+.23*(pores.a-.5)-.28*drips;
+    float minerals=1.+.24*(fleck-.5)+.18*(pores.a-.5)-.32*drips;
     aged*=mix(1.,minerals,stone);
     diffuseColor.rgb*=aged*(1.-accumulated)*bayLight;
     float hard=1.-stone;
@@ -150,11 +199,30 @@ const weather=`
   #endif
 `;
 
+const mappedNormal=`
+  #if !defined(PANE) && !defined(LAMP) && !defined(LETTERING)
+    // 以立面實際方向解讀世界座標紋理，避免大牆、窗框用相同的拉伸 UV。
+    vec3 uAxis=weights.y>.72?vec3(1,0,0):(weights.x>weights.z?vec3(0,0,1):vec3(1,0,0));
+    vec3 vAxis=weights.y>.72?vec3(0,0,1):vec3(0,1,0);
+    vec2 dp=materialSample.rg*2.-1.;
+    vec3 bump=(uAxis*dp.x+vAxis*dp.y)*.41;
+    vec3 du=dFdx(surface),dv=dFdy(surface);
+    vec3 c1=cross(dv,n),c2=cross(n,du);
+    float det=dot(du,c1);
+    float strength=.003*(1.-smoothstep(.015,.056,length(du)+length(dv)));
+    bump+=strength*(c1*dFdx(jointDepth)+c2*dFdy(jointDepth))*sign(det)/max(.000001,abs(det));
+    normal=normalize(normal+mat3(viewMatrix)*(bump-n*dot(n,bump)));
+  #endif
+`;
+
 export function finishSurface(kind='STONE',map=null){
-  const mat=new T.MeshLambertMaterial({map});
-  mat.defines={[kind]:1};
+  const metal=kind==='RAIL'||kind==='METAL';
+  const roughness=kind==='PANE'?.16:kind==='SEA'?.29:metal?.46:kind==='TIMBER'?.68:.86;
+  const mat=new T.MeshStandardMaterial({map,roughness,metalness:metal?.54:0});
+  mat.defines={...mat.defines,[kind]:1};
   mat.onBeforeCompile=shader=>{
     shader.uniforms.patina={value:grain};
+    shader.uniforms.relief={value:relief};
     shader.vertexShader=common+shader.vertexShader.replace('#include <project_vertex>',`
       #include <project_vertex>
       edgeUV=uv;
@@ -167,16 +235,25 @@ export function finishSurface(kind='STONE',map=null){
       #endif
       surface=(modelMatrix*vec4(surface,1.)).xyz;
     `);
-    shader.fragmentShader=common+'uniform sampler2D patina;\n'+reflection+shader.fragmentShader.replace('#include <color_fragment>','#include <color_fragment>\n'+weather);
+    shader.fragmentShader=common+'uniform sampler2D patina,relief;\n'+reflection+shader.fragmentShader.replace('#include <color_fragment>','#include <color_fragment>\n'+weather)
+      .replace('#include <normal_fragment_maps>','#include <normal_fragment_maps>\n'+mappedNormal)
+      .replace('#include <roughnessmap_fragment>',`
+        #include <roughnessmap_fragment>
+        roughnessFactor=clamp(roughnessFactor*(.55+.58*materialSample.b)-glossPatch*.59,.09,1.);
+      `)
+      .replace('#include <aomap_fragment>',`
+        #include <aomap_fragment>
+        reflectedLight.indirectDiffuse*=mix(.58,1.,materialSample.a)*(1.-.18*jointDepth);
+      `);
   };
   return mat;
 }
 
 // A single full-screen pass combines small-radius contact shading, highlight
 // diffusion, print density and stable silver-grain/noise in screen space.
-export function makeCamera(renderer){
+export function makeCamera(renderer,profile){
   const depth=new T.DepthTexture(1,1,T.UnsignedIntType);
-  const target=new T.WebGLRenderTarget(1,1,{depthTexture:depth,samples:Math.min(2,renderer.capabilities.maxSamples)});
+  const target=new T.WebGLRenderTarget(1,1,{depthTexture:depth,samples:Math.min(profile.samples,renderer.capabilities.maxSamples)});
   target.texture.colorSpace=T.SRGBColorSpace;
   const uniforms={
     film:{value:1},picture:{value:target.texture},depth:{value:depth},
@@ -184,7 +261,7 @@ export function makeCamera(renderer){
   };
   const screen=new T.Scene(),ortho=new T.OrthographicCamera(-1,1,1,-1,0,1);
   screen.add(new T.Mesh(new T.PlaneGeometry(2,2),new T.ShaderMaterial({
-    uniforms,depthWrite:false,depthTest:false,
+    defines:{AO_SAMPLES:profile.ao},uniforms,depthWrite:false,depthTest:false,
     vertexShader:`varying vec2 v;void main(){v=uv;gl_Position=vec4(position.xy,0.,1.);}`,
     fragmentShader:`
       uniform sampler2D picture,depth;
@@ -216,34 +293,38 @@ export function makeCamera(renderer){
         float ao=0.;
         vec2 dir=vec2(cos(seed*3.14159),sin(seed*3.14159));
         float limit=clamp(.5/(z*pixel.y),4.,44.);
-        for(int i=0;i<6;i++){
-          float t=(float(i)+.35)/6.;
+        #if AO_SAMPLES > 0
+        for(int i=0;i<AO_SAMPLES;i++){
+          float t=(float(i)+.35)/float(AO_SAMPLES);
           float radius=1.45+t*t*limit;
           ao+=occlusion(dir*radius*pixel,z,max(.05,z*pixel.y*radius*2.75));
           dir=mat2(.362,-.932,.932,.362)*dir;
         }
+        #endif
         vec3 glow=vec3(0.);
         vec3 adjacent=vec3(0.);
+        #if AO_SAMPLES > 0
         for(int i=0;i<4;i++){
           dir=vec2(-dir.y,dir.x);
           adjacent+=texture2D(picture,v+dir*pixel*.86).rgb;
           glow+=texture2D(picture,v+dir*pixel*3.8).rgb;
         }
         adjacent*=.25;glow*=.25;
-        color=mix(color,adjacent,.22);
-        color*=1.-min(.39,.096*ao)*(1.-smoothstep(35.,105.,z)*(1.-aerial));
+        color=mix(color,adjacent,.125);
+        #endif
+        color*=1.-min(.52,.124*ao)*(1.-smoothstep(35.,105.,z)*(1.-aerial));
         color+=.079*max(vec3(0.),glow-.44);
         vec2 centered=v-.5;
         float falloff=dot(centered,centered);
-        color*=1.065-.075*falloff;
+        color*=1.02-.12*falloff;
         // Photographic toe, midtone contrast and shoulder, then light warm toning.
         float luma=gray(color);
         float density=pow(max(.00001,luma),.502);
         float tone=.028+.948*smoothstep(.036,.901,density);
         vec3 silver=vec3(tone)*vec3(1.003,1.002,.995)+vec3(.001,.001,0.);
-        vec3 dye=mix(vec3(luma),color,.82);
+        vec3 dye=mix(vec3(luma),color,.94);
         dye=pow(max(dye,vec3(.0001)),vec3(.476));
-        dye=.026+.967*smoothstep(vec3(-.13),vec3(1.13),dye);
+        dye=.014+.977*smoothstep(vec3(-.09),vec3(1.115),dye);
         float grain=(seed+hash(p*1.64+11.)+hash(p*.84+1.56)-1.5);
         vec3 result=mix(dye,silver,film);
         result+=grain*mix(.008,.019,film)*(.62+.44*sin(tone*3.14159));
@@ -252,7 +333,7 @@ export function makeCamera(renderer){
       }`
   })));
   const size=new T.Vector2();
-  return (scene,camera,mono,air)=>{
+  const expose=(scene,camera,mono,air)=>{
     renderer.getDrawingBufferSize(size);
     target.setSize(size.x,size.y);
     uniforms.film.value=mono?1:0;
@@ -261,4 +342,9 @@ export function makeCamera(renderer){
     renderer.setRenderTarget(target);renderer.render(scene,camera);
     renderer.setRenderTarget(null);renderer.render(screen,ortho);
   };
+  expose.dispose=()=>{
+    target.dispose();depth.dispose();
+    screen.children[0].geometry.dispose();screen.children[0].material.dispose();
+  };
+  return expose;
 }
