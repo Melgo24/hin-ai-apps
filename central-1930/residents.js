@@ -18,7 +18,7 @@ export function residents({add,rod,ball,post,box,frame,solid,shadeGround,sidewal
   function person(x,z,angle,index){
     frame(x,z,angle);
     const skin=[0xb87f58,0xc69270,0xb4815e,0xac7554,0xd3a17a][index%5];
-    const sidewalk=walkway(x,z),y=sidewalk?.154:.014;
+    const sidewalk=walkway(x,z),y=z< -65?.065:sidewalk?.154:.014;
     solid(0,0,.46,.46);
     shadeGround(x,z,1.14,1.54,y+.009);
     const long=index%3===1,umbrella=long&&index%2===1;
@@ -134,6 +134,7 @@ export function residents({add,rod,ball,post,box,frame,solid,shadeGround,sidewal
     [54.22,5.039,1.322],[54.785,5.32,-1.774],[50.12,-3.64,-1.417],
     [41.293,-3.628,2.08],[39.262,-2.469,1.77],[57.294,-11.636,-1.09]
   ];
+  passers.push([6.138,-55.7,.21],[5.394,-56.12,1.231],[17.21,-58.96,3.21],[13.63,-65.59,.688],[10.92,-67.18,.043],[10.13,-67.5,-1.04],[15.16,-69.57,-.426],[21.914,-69.69,1.323],[22.623,-70.49,2.13]);
   passers.forEach(([x,z,a],i)=>person(x,z,a,i));
   frame();
 }

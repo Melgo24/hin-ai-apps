@@ -2,7 +2,9 @@
 
 [進入街景](https://melgo24.github.io/hin-ai-apps/central-1930/) · [原相對照](https://melgo24.github.io/hin-ai-apps/central-1930/?view=photo) · [鳥瞰地圖](https://melgo24.github.io/hin-ai-apps/central-1930/?view=map)
 
-從第三代郵政總局出發，沿畢打街向南走到皇后大道中，或在遮打道口看看亞歷山大行和於仁行。V4 設有 12 個取景點和 10 個可點選的鳥瞰地標。
+從第三代郵政總局出發，沿畢打街向南走到皇后大道中，或在遮打道口看看亞歷山大行和於仁行。V5 保留 12 個取景點和 10 個鳥瞰地標，另設[鐘樓特寫](./?view=clock)。按問號揀低、中、高畫質及幀率顯示。無 WebGL 2 時可看三張模型截圖。
+
+[戰後霓虹夜景 · AI 重構](./neon.html) · [考證紀錄](./HISTORICAL_SOURCES.md) · [架構與測試](./PROJECT.md) · [發展路線](./ROADMAP.md)
 
 ## 開始漫遊
 
@@ -45,8 +47,10 @@ python -m http.server 8080 --bind 127.0.0.1
 npm ci
 npm run build
 npm test
+npm run test:browser
 ```
 
+- 瀏覽器測試使用已安裝的 Chrome，亦可以環境變數 BROWSER 指定 msedge。使用者只需解壓後開啟 index.html。
 - main.js 控制鏡頭、步行、地標及原相對照。
 - city.js、blocks.js、district.js 和 gpo.js 建立街道、建築及交通工具。
 - residents.js、vegetation.js 和 photo.js 處理行人、植物和成像效果。

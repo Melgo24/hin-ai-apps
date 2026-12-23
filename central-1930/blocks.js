@@ -1,3 +1,4 @@
+import {waterfront} from './waterfront.js';
 // Neighbouring blocks establish the street widths, horizons and directions.
 // Their secondary elevations are simplified; the post office is modelled separately.
 import * as T from 'three';
@@ -247,33 +248,7 @@ export function blocks({frame,display,prism,box,post,arch,windowBay,railing,labe
       box(side*12.46,y+2.26,-8.91,1.638,.184,1.371,stone);
     }
   }
-  // The roofed Blake Pier and harbour lie beyond the north end of the street.
-  frame();box(0,-.627,-189,466,.179,248,0x779698);
-  box(13,-.038,-80,10.1,.389,31.166,shade);
-  for(const side of [-1,1]){
-    for(let j=0;j<7;j++){
-      const z=-68-j*4.31;
-      post(13+side*3.816,2.02,z,.111,4.112,iron);
-      rod(13+side*3.816,3.948,z,13,5.614,z,.086,iron);
-      rod(13+side*3.816,3.92,z,13,3.92,z,.069,iron);
-      rod(13+side*3.816,2.656,z,13+side*2.452,3.924,z,.053,iron);
-    }
-    box(13+side*2.05,4.864,-80.96,4.666,.137,27.178,0x726e68,0,0,-side*.416);
-  }
-  // Smaller craft near the pier mark the waterfront, with the far shore behind.
-  for(const [cx,cz,a,s] of [[-9,-86,.76,.97],[27,-80,1.1,.88],[5,-113,-1.29,.56],[45,-125,.31,.8]]){
-    frame(cx,cz,a);
-    ball(0,-.453,0,3.15*s,1.927*s,12.21*s,teak);
-    box(0,.424,-.65,2.51*s,.163,6.31*s,shade);
-    for(const i of [-1,1])for(let k=-2;k<=2;k++)post(i*1.164*s,1.05,k*s-.67,.049,1.27,teak);
-    box(0,1.671,-.65,2.78*s,.121,5.173*s,paint);
-    post(0,2.548,2.191*s,.049,4.692,teak);
-    rod(0,4.721,2.191*s,0,.12,5.47*s,.016,teak);
-  }
-  frame();
-  for(let x=-115;x<140;x+=11){
-    ball(x,-4,-208,68,26+15*Math.sin(x*.035)+5*Math.cos(x*.119),41,0x789289);
-  }
+  waterfront({frame,add,box,post,ball,rod});
   // Recessed massing beyond the documented corners is kept out of the walking area.
   sectionName('backdrop');
   for(const sign of [-1,1]){

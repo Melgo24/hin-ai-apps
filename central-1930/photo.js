@@ -165,8 +165,8 @@ const weather=`
     float ripple=texture2D(patina,coord*vec2(.084,.67)).r;
     vec3 rn=normalize(n+vec3(.19*(pores.g-.5),0.,.31*(ripple-.5)));
     vec3 reflected=reflect(ray,rn);
-    diffuseColor.rgb=mix(vec3(.023,.124,.133),vec3(.096,.245,.25),ripple);
-    totalEmissiveRadiance=vec3(.22,.36,.47)*shine*(.64+.55*stain.r)+
+    diffuseColor.rgb=mix(vec3(.011,.052,.062),vec3(.046,.162,.152),ripple);
+    totalEmissiveRadiance=vec3(.094,.145,.221)*shine*(.27+1.24*stain.r)+
       vec3(.95,.86,.66)*pow(max(0.,dot(reflected,normalize(vec3(-.31,.17,-1.)))),90.)*2.2;
   #elif defined(TIMBER)
     vec4 fibres=texture2D(patina,coord*vec2(2.05,.197));
