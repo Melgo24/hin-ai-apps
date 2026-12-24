@@ -1,3 +1,5 @@
+import {shopfronts} from './shopfront.js';
+import {streetDetails} from './street.js';
 import {district} from './district.js';
 import {residents} from './residents.js';
 import {postOffice} from './gpo.js';
@@ -17,18 +19,26 @@ export function buildCity(scene) {
   const detailOrb=new T.SphereGeometry(.5,8,5);
   const origin=new T.Matrix4(), transform=new T.Matrix4(), rot=new T.Quaternion(), up=new T.Vector3(0,1,0);
   function frame(x=0,z=0,a=0){origin.makeRotationY(a).setPosition(x,0,z)}
+  const timberTints=new Set([0x573827,0x583e30,0x593c2c,0x674932,0x514133,0x513827,0x583d2d]);
+  const metalTints=new Set([0xb39559,0xb9b3a4,0xa48958,0x927451,0xbb9560]);
   function add(shape,color,x,y,z,w,h,d,q=null){
-    const kind=shape.attributes.color?"STONE_RING":color===0x99533e?'BRICK':color===0xfff1c5?'LAMP':paneTints.has(color)?'PANE':color===0xb1aaa0?'RAIL':'STONE';
-    const id=kind+'-'+shape.id+'-'+section+'-'+Math.floor((origin.elements[14]+8)/22)+'-'+Math.sign(origin.elements[12]);
-    if(!batches.has(id)) batches.set(id,{shape,kind,section,matrices:[],colors:[]});
-    const {matrices,colors}=batches.get(id);
+    const kind=shape.userData.surface||(shape.attributes.color?'STONE_RING':color===0xb9b49a||color===0xa58f76?'CERAMIC':color===0x99533e?'BRICK':color===0xfff1c5?'LAMP':color===0x354852?'OFFICE':paneTints.has(color)?'PANE':color===0xb1aaa0?'RAIL':color===0x779698?'SEA':timberTints.has(color)?'TIMBER':metalTints.has(color)?'METAL':'STONE');
     transform.compose(new T.Vector3(x,y,z),q||rot.identity(),new T.Vector3(w,h,d)).premultiply(origin);
+    const size=Math.max(w,h,d);
+    const small=!!shape.userData.detail||shape===detailOrb||(shape===cube&&size<.26)||(shape===cyl&&w<.05&&size<1.1);
+    const cell=small?24:48;
+    const zone=(small||shape===cube||shape===cyl||shape===detailOrb||section==='people')?
+      Math.floor((transform.elements[12]+8)/cell)+','+Math.floor((transform.elements[14]+6)/cell):'';
+    const id=[kind,shape.id,section==='people'?'p':section==='harbour'?'h':'c',zone,small].join('/');
+    if(!batches.has(id)) batches.set(id,{shape,kind,section,small,matrices:[],colors:[]});
+    const {matrices,colors}=batches.get(id);
     matrices.push(transform.clone()); colors.push(new T.Color(color));
   }
   function box(x,y,z,w,h,d,c,rx=0,ry=0,rz=0){
     add(cube,c,x,y,z,w,h,d,rx||ry||rz?rot.setFromEuler(new T.Euler(rx,ry,rz)):null);
   }
-  function post(x,y,z,r,h,c){add(cyl,c,x,y,z,r*2,h,r*2)}
+  const shaft=new T.CylinderGeometry(.5,.5,1,20);
+  function post(x,y,z,r,h,c){add(r>.18&&h>1.05?shaft:cyl,c,x,y,z,r*2,h,r*2)}
   function ball(x,y,z,w,h,d,c){add(Math.max(w,h,d)<.31?detailOrb:globe,c,x,y,z,w,h,d)}
   function rod(x,y,z,x2,y2,z2,r,c){
     const v=new T.Vector3(x2-x,y2-y,z2-z),len=v.length();
@@ -60,7 +70,8 @@ export function buildCity(scene) {
     plane.receiveShadow=true;scene.add(plane);return plane;
   }
   function label(x,y,z,w,h,txt,bg,fg,angle=0,vertical=false,edge=true,part=null){
-    const W=vertical?160:part?1024:512,H=Math.max(72,Math.round(W*h/(w*(part?part[1]:1))));
+    if(!txt.trim())return;
+    const W=vertical?128:part?1024:512,H=Math.min(1024,Math.max(72,Math.round(W*h/(w*(part?part[1]:1)))));
     const css=c=>'#'+c.toString(16).padStart(6,'0');
     const key=[W,H,txt,bg,fg,edge].join('/');
     if(!surfaces.has(key))surfaces.set(key,material(texture(W,H,(ctx,a,b)=>{
@@ -101,7 +112,7 @@ export function buildCity(scene) {
     mesh.rotation.x=-PI/2;mesh.position.set(x,y,z);mesh.receiveShadow=true;scene.add(mesh);
   }
   // Junction centred at (13, 11). In this local frame negative Z points to the harbour.
-  const road=paving(39,68,161,12),slabs=paving(8,10,196,12);
+  const road=paving(39,68,142,26),slabs=paving(8,10,181,24);
   ground(0,60,488,250,0,road,46.768,24.017);
   frame();
   const grade=Math.tan(.49);
@@ -132,7 +143,7 @@ export function buildCity(scene) {
   frame();
   for(const z of [8.18,11.14])for(const dz of [-.54,.54]){
     box(0,.008,z+dz,218,.013,.148,0x5c5550);
-    box(0,.021,z+dz,.1,.014,.089,0xb1aaa0);
+    box(0,.014,z+dz-.042,218,.01,.035,0x30352f);
     box(0,.017,z+dz+.017,218,.014,.071,0xb1aaa0);
   }
   // Extruded stone spandrels leave a genuine opening under every arch.
@@ -170,10 +181,12 @@ export function buildCity(scene) {
       if(stone)add(cone,c,dx,y+.45,z,.22,.43,.22);
     }
   }
-  const kit={frame,prism,box,add,post,ball,rod,arch,label,solid,cone,windowBay,railing,sectionName:name=>section=name};
+  const display=shopfronts({add,box,rod,post,panel,texture});
+  const kit={frame,display,prism,box,add,post,ball,rod,arch,label,solid,cone,windowBay,railing,sectionName:name=>section=name};
   postOffice(kit);
   blocks(kit);
   district(kit);
+  streetDetails(kit);
   const headlightRing=new T.TorusGeometry(.166,.013,8,36);
   const carriageRoof=new T.CylinderGeometry(1.13,1.13,8.32,32,1,false,-PI/2,PI);
   const bolt=0xa48958;
@@ -188,6 +201,16 @@ export function buildCity(scene) {
     for(const k of [-2.2,2.2])for(const s of [-1,1]){
       rod(s*.45,.34,k,s*.63,.34,k,.33,0x1c201d);
       box(s*.86,.33,k,.12,.18,1.65,iron);
+    }
+    // 木車身腰板、窗頂通風口及上層的活動布簾。
+    for(const s of [-1,1])for(let j=0;j<10;j++){
+      const u=(j-4.5)*.787;
+      box(s*1.065,3.981,u,.058,.094,.698,0x583d2d);
+      if(j===1||j===5||j===6){
+        const drop=.11+(j%3)*.112;
+        box(s*1.08,3.97-drop/2,u,.03,drop,.653,0xd2b88c);
+        box(s*1.085,3.97-drop,u,.045,.033,.674,0x674932);
+      }
     }
     box(0,.85,0,2.09,.81,7.95,body);
     box(0,1.72,0,1.94,1.12,7.85,glass);
@@ -231,7 +254,7 @@ export function buildCity(scene) {
         box(s*1.025,2.33,a*3.935,.12,3.75,.138,body);
         post(s*1.116,1.28,a*3.69,.027,1.88,brass);
       }
-      label(s*1.083,2.695,0,6.6,.59,'香 港 電 車  ·  HONG KONG TRAMWAYS',body,cream,s*PI/2,false,false);
+      label(s*1.083,2.695,0,6.6,.59,'香 港 電 車    HONG KONG TRAMWAYS',body,cream,s*PI/2,false,false);
       const angle=s<0?PI:0;
       for(const y of [1.67,3.62]){
         for(let k=-1;k<=1;k++){
@@ -330,7 +353,13 @@ export function buildCity(scene) {
       rod(s*.499,.99,-.41,s*.52,1.856,.051,.016,iron);
     }
     for(const y of [.87,1.42])box(0,y,-.47+(1.22-y)*.115,.914,.044,.058,brass);
-    label(0,1.15,-.49,.49,.202,'H.K.  317',0x382a20,cream,PI);
+    for(const s of [-1,1]){
+      rod(s*.642,.48,0,s*.705,.48,0,.083,brass);
+      for(let j=0;j<5;j++)rod(s*.49,1.02,.34-j*.137,s*.5,1.28,.34-j*.137,.014,timber);
+      box(s*.491,1.291,.06,.079,.069,.782,timber);
+    }
+    for(let i=-3;i<=3;i++)box(.121*i,.948,.012,.022,.018,.65,0x752e22);
+    label(0,1.15,-.49,.49,.202,'H.K.  '+(271+Math.round(Math.abs(x*7+z))),0x382a20,cream,PI);
     add(hood,0x302923,0,1.408,.036,1,1,1,rot.setFromEuler(new T.Euler(PI,0,-PI/2)));
     for(let i=-2;i<=2;i++){
       add(rimTube,0x63523c,i*.259,1.408,.036,1,1,1,rot.setFromEuler(new T.Euler(0,PI/2,0)));
@@ -382,6 +411,13 @@ export function buildCity(scene) {
     box(0,.825,2.166,.781,.733,.045,rubber);
     for(let i=-10;i<=10;i++)box(i*.035,.827,2.194,.011,.714,.019,nickel);
     ball(0,1.266,2.083,.108,.118,.157,nickel);
+    box(0,.519,2.22,.52,.155,.039,rubber);
+    label(0,.519,2.25,.51,.143,String(1000+Math.floor(Math.abs(54*x+z*17))),rubber,white);
+    for(const s of [-1,1]){
+      rod(s*.515,1.63,.491,s*.22,1.375,.559,.012,iron);
+      rod(s*.22,1.375,.559,s*.425,1.379,.559,.017,iron);
+      box(s*.372,.974,-2.077,.13,.069,.137,red);
+    }
     box(0,.714,-2.096,1.156,.562,.325,black);
     for(const s of [-1,1]){
       box(0,.381,s*2.313,1.713,.099,.11,nickel);
@@ -415,7 +451,7 @@ export function buildCity(scene) {
     shadeGround(x,z,Math.abs(Math.cos(a))>.5?3.39:6.84,Math.abs(Math.cos(a))>.5?6.81:3.42,.024);
   }
   saloon(6.774,76.612,Math.PI-.044,0x453731);
-  saloon(19.203,49.184,.013,0x2f3933);
+  saloon(19.203,38.15,.013,0x2f3933);
   saloon(-12.712,93.482,Math.PI/2+.014,0x28353d);
   saloon(74.58,15.734,-Math.PI/2-.036,0x443737);
   saloon(-37.18,15.286,-Math.PI/2+.018,0x293638);
@@ -426,13 +462,20 @@ export function buildCity(scene) {
   residents({add,rod,ball,post,box,frame,solid,shadeGround,sidewalk});
   const pedestrianBounds=blockers.splice(furnitureEnd);
   people.push(...scene.children.slice(firstPedestrian));
-  const materials=new Map();
-  for(const {shape,kind,section,matrices,colors} of batches.values()){
+  const materials=new Map(),details=[];
+  for(const {shape,kind,section,small,matrices,colors} of batches.values()){
     if(!materials.has(kind))materials.set(kind,finishSurface(kind));
     if(shape.attributes.color)materials.get(kind).vertexColors=true;
     const mesh=new T.InstancedMesh(shape,materials.get(kind),matrices.length);
     matrices.forEach((m,i)=>{mesh.setMatrixAt(i,m);mesh.setColorAt(i,colors[i])});
-    mesh.castShadow=shape!==detailOrb;mesh.receiveShadow=true;mesh.computeBoundingSphere();scene.add(mesh);if(section==="people")people.push(mesh);
+    mesh.castShadow=!small&&kind!=='HILLSIDE'&&kind!=='SEA'&&kind!=='PANE'&&kind!=='OFFICE'&&kind!=='SHOP_GLASS';
+    mesh.receiveShadow=true;
+    mesh.computeBoundingSphere();
+    if(!small&&kind!=='SEA'&&(section==='harbour'||(section==='people'&&mesh.boundingSphere.center.z< -63)))mesh.layers.enable(1);
+    mesh.matrixAutoUpdate=false;
+    scene.add(mesh);
+    if(small)details.push({mesh,pedestrian:section==='people'});
+    if(section==='people')people.push(mesh);
   }
   blockers.push(...pedestrianBounds);
   function sidewalk(x,z){
@@ -445,7 +488,14 @@ export function buildCity(scene) {
       return inPoly;
     });
   }
-  return {blockers,sidewalk,setPeople(visible){
+  let peopleOn=true;
+  function updateDetail(camera,distance,aerial){
+    for(const {mesh,pedestrian} of details){
+      mesh.visible=(!pedestrian||peopleOn)&&!aerial&&mesh.boundingSphere.distanceToPoint(camera.position)<distance;
+    }
+  }
+  return {blockers,sidewalk,updateDetail,setPeople(visible){
+    peopleOn=visible;
     people.forEach(m=>m.visible=visible);
     blockers.length=furnitureEnd;
     if(visible)blockers.push(...pedestrianBounds);
