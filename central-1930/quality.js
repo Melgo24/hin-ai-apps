@@ -1,8 +1,8 @@
 // 只用公開 WebGL 能力調整畫質，毋須讀取裝置名稱或傳送遙測。
 export const profiles=Object.freeze({
-  low:    {name:'低',maxPixels:850000,dpr:1,shadow:1024,samples:0,ao:0,detail:18},
-  medium: {name:'中',maxPixels:1650000,dpr:1.35,shadow:2048,samples:0,ao:3,detail:36},
-  high:   {name:'高',maxPixels:3100000,dpr:1.75,shadow:3072,samples:2,ao:6,detail:62}
+  low:    {name:'低',maxPixels:850000,dpr:1,shadow:1024,samples:0,ao:0,reflection:0,detail:18},
+  medium: {name:'中',maxPixels:1650000,dpr:1.35,shadow:2048,samples:0,ao:3,reflection:384,detail:36},
+  high:   {name:'高',maxPixels:3100000,dpr:1.75,shadow:3072,samples:2,ao:6,reflection:768,detail:62}
 });
 export function chooseQuality(key,mobile,limit){
   const requested=Object.hasOwn(profiles,key)?key:mobile?'medium':'high';
@@ -55,4 +55,29 @@ export function fallback(message){
   document.getElementById('retry').onclick=()=>{
     const u=new URL(location.href);u.searchParams.set('quality','low');location.replace(u.href);
   };
+}
+
+// 部分 WebKit 視窗切換方向後仍可 readPixels，但合成層會丟失曾經改尺寸的 WebGL 畫布。
+// 固定呈現緩衝，只調整離屏場景的像素，橫直轉換時讓 CSS 及最後一次取樣互相抵銷旋轉。
+// 其餘瀏覽器繼續使用原生畫布尺寸及動態解像度。
+export function presentation(renderer,canvas,fixed){
+  let initialized=false;
+  const size={width:1,height:1,rotate:false};
+  function setSize(w,h,ratio){
+    const width=Math.floor(w*ratio),height=Math.floor(h*ratio);
+    size.width=width;size.height=height;
+    if(!initialized||(!fixed&&(width!==canvas.width||height!==canvas.height))){
+      renderer.setDrawingBufferSize(w,h,ratio);
+      initialized=true;
+    }
+    if(fixed){
+      const rotate=(canvas.width<canvas.height)!==(w<h);
+      size.rotate=rotate;
+      Object.assign(canvas.style,{
+        width:(rotate?h:w)+'px',height:(rotate?w:h)+'px',
+        transformOrigin:'top left',transform:rotate?'translateX('+w+'px) rotate(90deg)':''
+      });
+    }
+  }
+  return {size,setSize};
 }

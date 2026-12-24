@@ -22,14 +22,14 @@ export function buildCity(scene) {
   const timberTints=new Set([0x573827,0x583e30,0x593c2c,0x674932,0x514133,0x513827,0x583d2d]);
   const metalTints=new Set([0xb39559,0xb9b3a4,0xa48958,0x927451,0xbb9560]);
   function add(shape,color,x,y,z,w,h,d,q=null){
-    const kind=shape.attributes.color?'STONE_RING':color===0x99533e?'BRICK':color===0xfff1c5?'LAMP':paneTints.has(color)?'PANE':color===0xb1aaa0?'RAIL':color===0x779698?'SEA':timberTints.has(color)?'TIMBER':metalTints.has(color)?'METAL':'STONE';
+    const kind=shape.userData.surface||(shape.attributes.color?'STONE_RING':color===0xb9b49a||color===0xa58f76?'CERAMIC':color===0x99533e?'BRICK':color===0xfff1c5?'LAMP':paneTints.has(color)?'PANE':color===0xb1aaa0?'RAIL':color===0x779698?'SEA':timberTints.has(color)?'TIMBER':metalTints.has(color)?'METAL':'STONE');
     transform.compose(new T.Vector3(x,y,z),q||rot.identity(),new T.Vector3(w,h,d)).premultiply(origin);
     const size=Math.max(w,h,d);
     const small=shape===detailOrb||(shape===cube&&size<.26)||(shape===cyl&&w<.05&&size<1.1);
     const cell=small?24:48;
     const zone=(shape===cube||shape===cyl||shape===detailOrb||section==='people')?
       Math.floor((transform.elements[12]+8)/cell)+','+Math.floor((transform.elements[14]+6)/cell):'';
-    const id=[kind,shape.id,section==='people'?'p':'c',zone,small].join('/');
+    const id=[kind,shape.id,section==='people'?'p':section==='harbour'?'h':'c',zone,small].join('/');
     if(!batches.has(id)) batches.set(id,{shape,kind,section,small,matrices:[],colors:[]});
     const {matrices,colors}=batches.get(id);
     matrices.push(transform.clone()); colors.push(new T.Color(color));
@@ -468,9 +468,10 @@ export function buildCity(scene) {
     if(shape.attributes.color)materials.get(kind).vertexColors=true;
     const mesh=new T.InstancedMesh(shape,materials.get(kind),matrices.length);
     matrices.forEach((m,i)=>{mesh.setMatrixAt(i,m);mesh.setColorAt(i,colors[i])});
-    mesh.castShadow=!small&&kind!=='SEA'&&kind!=='PANE';
+    mesh.castShadow=!small&&kind!=='HILLSIDE'&&kind!=='SEA'&&kind!=='PANE';
     mesh.receiveShadow=true;
     mesh.computeBoundingSphere();
+    if(!small&&kind!=='SEA'&&(section==='harbour'||(section==='people'&&mesh.boundingSphere.center.z< -63)))mesh.layers.enable(1);
     mesh.matrixAutoUpdate=false;
     scene.add(mesh);
     if(small)details.push({mesh,pedestrian:section==='people'});

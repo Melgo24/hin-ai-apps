@@ -53,6 +53,50 @@ export function makeRelief({data,width:n}){
   return map;
 }
 const relief=makeRelief(grain.image);
+const waterline=-.5375;
+const harbourUniforms={
+  quayImage:{value:null},quayProjection:{value:new T.Matrix4()},quayStrength:{value:0}
+};
+// 水面倒影只重繪海旁的輪廓、船和碼頭。離開海旁、鳥瞰及低畫質不作額外繪製。
+function harbourMirror(renderer,resolution){
+  const mirror=new T.PerspectiveCamera();
+  mirror.layers.set(1);
+  const map=new T.WebGLRenderTarget(1,1);
+  function render(scene,camera,air,size){
+    const {x,y,z}=camera.position;
+    const effect=harbourUniforms.quayStrength;
+    effect.value=0;
+    if(!resolution||air||z> -26||(z> -56&&Math.cos(camera.rotation.y)<-.78))return;
+    const scale=Math.min(1,resolution/Math.max(size.width,size.height));
+    map.setSize(Math.max(1,Math.floor(size.width*scale)),Math.max(1,Math.floor(size.height*scale)));
+    mirror.position.set(x,2*waterline-y,z);
+    mirror.rotation.set(-camera.rotation.x,camera.rotation.y,0,'YXZ');
+    mirror.projectionMatrix.copy(camera.projectionMatrix);
+    mirror.updateMatrixWorld();
+    harbourUniforms.quayProjection.value.multiplyMatrices(mirror.projectionMatrix,mirror.matrixWorldInverse);
+    const bg=scene.background,shadows=renderer.shadowMap.enabled;
+    try{
+      scene.background=sky;
+      renderer.shadowMap.enabled=false;
+      renderer.setRenderTarget(map);
+      renderer.render(scene,mirror);
+    }finally{
+      scene.background=bg;
+      renderer.shadowMap.enabled=shadows;
+      renderer.setRenderTarget(null);
+    }
+    harbourUniforms.quayImage.value=map.texture;
+    effect.value=T.MathUtils.smoothstep(-z,26,43);
+  }
+  const sky=new T.Color(0xb1c7d1);
+  render.dispose=()=>{
+    harbourUniforms.quayImage.value=null;
+    harbourUniforms.quayStrength.value=0;
+    map.dispose();
+  };
+  return render;
+}
+
 const common=`
 varying vec3 surface;
 varying vec3 facing;
@@ -88,6 +132,9 @@ vec3 windows(vec3 pos, vec3 ray, vec2 wobble) {
 `;
 
 const weather=`
+  #if defined(STONE) || defined(STONE_RING) || defined(TIMBER)
+    if(cameraPosition.y<-.55&&surface.y<-.5375)discard;
+  #endif
   vec3 n=normalize(facing);
   vec3 ray=normalize(surface-cameraPosition);
   vec3 spec=reflect(ray,n);
@@ -109,7 +156,7 @@ const weather=`
   vec2 corner=max(surface.xz,vec2(-43.));
   float setback=2.1-max(corner.x,corner.y);
   float inPost=step(-45.7,min(surface.x,surface.z))*step(max(surface.x,surface.z),3.55);
-  float bayLight=1.-inPost*.901*smoothstep(.17,2.26,setback)*(1.-smoothstep(18.76,19.36,surface.y));
+  float bayLight=1.-inPost*mix(.61,.87,smoothstep(3.1,6.3,surface.y))*smoothstep(.17,2.26,setback)*(1.-smoothstep(18.76,19.36,surface.y));
   float wear=(pores.b-.5)*.3+(pores.a-.5)*.17;
   float shine=pow(clamp(1.-abs(dot(ray,n)),0.,1.),3.);
   #ifdef ROAD
@@ -145,6 +192,28 @@ const weather=`
     diffuseColor.rgb=mix(diffuseColor.rgb*(.93+.32*(shade-.5)*visible),vec3(.503,.413,.322),.58*lime);
     float lip=(smoothstep(.85,.954,fract(coursing.y))-smoothstep(.955,1.,fract(coursing.y)))*visible;
     diffuseColor.rgb*=bayLight*clamp(1.-.57*dirt+.83*wear-.19*lip,.54,1.22);
+  #elif defined(CERAMIC)
+    bool floorTile=weights.y>.72;
+    vec2 unit=floorTile?vec2(.24667):vec2(.1524,.0762);
+    vec2 tileUV=(coord-vec2(.002,.165))/unit;
+    vec2 joint=min(fract(tileUV),1.-fract(tileUV))*unit;
+    float seam=min(joint.x,joint.y);
+    float detail=1.-smoothstep(.01,.065,length(fwidth(coord)));
+    jointDepth=detail*(1.-smoothstep(.0008,.0035,seam));
+    float tileValue=fract(sin(dot(floor(tileUV),vec2(51.1,39.72)))*43123.56);
+    diffuseColor.rgb*=1.+(.16*tileValue-.08)*detail-.19*dirt;
+    if(floorTile){
+      float strip=abs(max(surface.x,surface.z)-.81);
+      float edgeBand=smoothstep(.656,.673,strip)-smoothstep(.747,.756,strip);
+      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.122,.097,.064),edgeBand);
+      diffuseColor.rgb*=.86+.17*stain.r+.11*pores.a;
+      glossPatch=.45-.26*jointDepth;
+    }else{
+      diffuseColor.rgb*=1.-.47*smoothstep(1.126,1.147,surface.y);
+      glossPatch=.63-.41*jointDepth;
+    }
+    diffuseColor.rgb*=1.-.46*jointDepth;
+    totalEmissiveRadiance+=vec3(.039,.042,.04)*shine*(1.-jointDepth);
   #elif defined(WALK)
     jointDepth=(1.-smoothstep(.1,.42,diffuseColor.g))*.78;
     diffuseColor.rgb*=clamp(.96-dirt*.52-underArcade*.26+wear*.8,.52,1.29);
@@ -158,16 +227,53 @@ const weather=`
     float shadeLine=smoothstep(.12,.71,edgeUV.y);
     float glassPane=step(.07,min(rim.x,rim.y));
     refl*=mix(.49,1.04,shadeLine)*mix(.7,1.,glassPane);
+    if(inPost>.5&&surface.y<5.&&setback>1.9){
+      amount+=.31;
+      refl+=vec3(.107,.141,.162)*smoothstep(.1,.72,edgeUV.y);
+    }
     diffuseColor.rgb*=(.34+.48*variation)*bayLight;
     totalEmissiveRadiance+=refl*bayLight*amount*(.64+.66*stain.r)*(1.-.65*edge);
     diffuseColor.rgb+=.014*bayLight*(stain.a+.5*pores.g);
+  #elif defined(HILLSIDE)
+    vec2 slopeCoord=surface.xz+vec2(.076,.51)*surface.y;
+    vec4 trees=texture2D(patina,slopeCoord*.021);
+    vec4 brush=texture2D(patina,slopeCoord*.103);
+    float bare=smoothstep(.49,.77,trees.r+.58*(brush.a-.5));
+    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.29,.236,.148),.34*bare);
+    diffuseColor.rgb*=.83+.69*(trees.r-.5)+.47*(brush.r-.5);
   #elif defined(SEA)
-    float ripple=texture2D(patina,coord*vec2(.084,.67)).r;
-    vec3 rn=normalize(n+vec3(.19*(pores.g-.5),0.,.31*(ripple-.5)));
+    // 交叉短浪與長湧。以反射視線分開岸影、山影和天空，近岸可見少量白沫。
+    vec2 uvSea=surface.xz;
+    vec4 swell=texture2D(patina,uvSea*vec2(.017,.058));
+    vec2 chop=texture2D(patina,uvSea*vec2(.062,.224)+swell.ra*.062).ra-.5;
+    vec2 wave=chop*vec2(.32,.38)+(swell.gr-.5)*vec2(.19,.42);
+    wave+=vec2(.012,.026)*sin(uvSea.yx*vec2(8.1,2.2)+swell.r*9.);
+    wave*=1.-.59*smoothstep(12.,92.,length(surface-cameraPosition));
+    vec3 rn=normalize(n+vec3(wave.x,0.,wave.y));
     vec3 reflected=reflect(ray,rn);
-    diffuseColor.rgb=mix(vec3(.011,.052,.062),vec3(.046,.162,.152),ripple);
-    totalEmissiveRadiance=vec3(.094,.145,.221)*shine*(.27+1.24*stain.r)+
-      vec3(.95,.86,.66)*pow(max(0.,dot(reflected,normalize(vec3(-.31,.17,-1.)))),90.)*2.2;
+    float fresnel=.055+.83*pow(1.-clamp(dot(-ray,rn),0.,1.),4.);
+    float waterSky=smoothstep(.035,.16,reflected.y+.15*(swell.a-.5));
+    vec3 watery=mix(vec3(.025,.064,.063),vec3(.044,.109,.118),swell.r);
+    vec3 coast=mix(vec3(.057,.109,.118),vec3(.36,.51,.62),waterSky);
+    float pierDist=max(abs(uvSea.x-13.)-6.1,abs(uvSea.y+107.46)-30.48);
+    float shore=min(pierDist,-uvSea.y-65.);
+    float quay=1.-smoothstep(.0,3.2,shore+wave.y*4.);
+    float sparkle=pow(max(0.,dot(reflected,normalize(vec3(.621,.368,-.69)))),430.);
+    if(quayStrength>.0){
+      vec4 screen=quayProjection*vec4(surface,1.);
+      vec2 at=.5+.5*screen.xy/max(.001,screen.w);
+      vec2 offset=wave*vec2(.059,.194)+chop*.026;
+      vec2 margin=min(at,1.-at);
+      float fade=quayStrength*smoothstep(.0,.072,min(margin.x,margin.y));
+      vec3 mirrored=texture2D(quayImage,clamp(at+offset,.001,.999)).rgb;
+      coast=mix(coast,mirrored*vec3(.78,.88,.91),fade);
+      fresnel=mix(fresnel,.37+.52*fresnel,fade);
+      watery*=1.-fade*.45;
+    }
+    diffuseColor.rgb=watery*(1.-.42*quay);
+    totalEmissiveRadiance=coast*fresnel*(.69+.41*swell.g)*(1.-.78*quay);
+    totalEmissiveRadiance+=vec3(.94,.87,.68)*min(.45,sparkle*.91);
+    totalEmissiveRadiance+=vec3(.35,.44,.41)*smoothstep(.61,.89,pores.a)*quay*.3;
   #elif defined(TIMBER)
     vec4 fibres=texture2D(patina,coord*vec2(2.05,.197));
     diffuseColor.rgb*=clamp(.96+.57*(fibres.g-.5)+.24*(fibres.b-.5)-.25*groundLevel-.15*dirt,.46,1.35)*bayLight;
@@ -200,7 +306,9 @@ const weather=`
 `;
 
 const mappedNormal=`
-  #if !defined(PANE) && !defined(LAMP) && !defined(LETTERING)
+  #if defined(SEA)
+    normal=normalize(mat3(viewMatrix)*rn);
+  #elif !defined(HILLSIDE) && !defined(PANE) && !defined(LAMP) && !defined(LETTERING)
     // 以立面實際方向解讀世界座標紋理，避免大牆、窗框用相同的拉伸 UV。
     vec3 uAxis=weights.y>.72?vec3(1,0,0):(weights.x>weights.z?vec3(0,0,1):vec3(1,0,0));
     vec3 vAxis=weights.y>.72?vec3(0,0,1):vec3(0,1,0);
@@ -217,12 +325,16 @@ const mappedNormal=`
 
 export function finishSurface(kind='STONE',map=null){
   const metal=kind==='RAIL'||kind==='METAL';
-  const roughness=kind==='PANE'?.16:kind==='SEA'?.29:metal?.46:kind==='TIMBER'?.68:.86;
+  const roughness=kind==='PANE'?.16:kind==='SEA'?.41:metal?.46:kind==='TIMBER'?.68:.86;
   const mat=new T.MeshStandardMaterial({map,roughness,metalness:metal?.54:0});
   mat.defines={...mat.defines,[kind]:1};
   mat.onBeforeCompile=shader=>{
     shader.uniforms.patina={value:grain};
     shader.uniforms.relief={value:relief};
+    if(kind==='SEA'){
+      Object.assign(shader.uniforms,harbourUniforms);
+      shader.fragmentShader='uniform sampler2D quayImage; uniform mat4 quayProjection; uniform float quayStrength;\n'+shader.fragmentShader;
+    }
     shader.vertexShader=common+shader.vertexShader.replace('#include <project_vertex>',`
       #include <project_vertex>
       edgeUV=uv;
@@ -252,17 +364,18 @@ export function finishSurface(kind='STONE',map=null){
 // A single full-screen pass combines small-radius contact shading, highlight
 // diffusion, print density and stable silver-grain/noise in screen space.
 export function makeCamera(renderer,profile){
+  const mirror=harbourMirror(renderer,profile.reflection);
   const depth=new T.DepthTexture(1,1,T.UnsignedIntType);
   const target=new T.WebGLRenderTarget(1,1,{depthTexture:depth,samples:Math.min(profile.samples,renderer.capabilities.maxSamples)});
   target.texture.colorSpace=T.SRGBColorSpace;
   const uniforms={
     film:{value:1},picture:{value:target.texture},depth:{value:depth},
-    pixel:{value:new T.Vector2()},range:{value:new T.Vector2()},aerial:{value:0}
+    pixel:{value:new T.Vector2()},range:{value:new T.Vector2()},aerial:{value:0},rotateOutput:{value:false}
   };
   const screen=new T.Scene(),ortho=new T.OrthographicCamera(-1,1,1,-1,0,1);
   screen.add(new T.Mesh(new T.PlaneGeometry(2,2),new T.ShaderMaterial({
     defines:{AO_SAMPLES:profile.ao},uniforms,depthWrite:false,depthTest:false,
-    vertexShader:`varying vec2 v;void main(){v=uv;gl_Position=vec4(position.xy,0.,1.);}`,
+    vertexShader:`varying vec2 v;uniform bool rotateOutput;void main(){v=rotateOutput?vec2(uv.y,1.-uv.x):uv;gl_Position=vec4(position.xy,0.,1.);}`,
     fragmentShader:`
       uniform sampler2D picture,depth;
       uniform vec2 pixel,range;
@@ -332,18 +445,18 @@ export function makeCamera(renderer,profile){
         gl_FragColor=vec4(result,1.);
       }`
   })));
-  const size=new T.Vector2();
-  const expose=(scene,camera,mono,air)=>{
-    renderer.getDrawingBufferSize(size);
-    target.setSize(size.x,size.y);
+  const expose=(scene,camera,mono,air,size)=>{
+    mirror(scene,camera,air,size);
+    target.setSize(size.width,size.height);
+    uniforms.rotateOutput.value=size.rotate;
     uniforms.film.value=mono?1:0;
     uniforms.aerial.value=air?1:0;
-    uniforms.pixel.value.set(1/size.x,1/size.y);uniforms.range.value.set(camera.near,camera.far);
+    uniforms.pixel.value.set(1/size.width,1/size.height);uniforms.range.value.set(camera.near,camera.far);
     renderer.setRenderTarget(target);renderer.render(scene,camera);
     renderer.setRenderTarget(null);renderer.render(screen,ortho);
   };
   expose.dispose=()=>{
-    target.dispose();depth.dispose();
+    mirror.dispose();target.dispose();depth.dispose();
     screen.children[0].geometry.dispose();screen.children[0].material.dispose();
   };
   return expose;

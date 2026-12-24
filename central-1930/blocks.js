@@ -1,3 +1,4 @@
+import {terrain} from './terrain.js';
 import {waterfront} from './waterfront.js';
 // Neighbouring blocks establish the street widths, horizons and directions.
 // Their secondary elevations are simplified; the post office is modelled separately.
@@ -248,7 +249,9 @@ export function blocks({frame,display,prism,box,post,arch,windowBay,railing,labe
       box(side*12.46,y+2.26,-8.91,1.638,.184,1.371,stone);
     }
   }
-  waterfront({frame,add,box,post,ball,rod});
+  sectionName('harbour');
+  waterfront({frame,add,box,post,ball,rod,solid});
+  terrain({frame,add});
   // Recessed massing beyond the documented corners is kept out of the walking area.
   sectionName('backdrop');
   for(const sign of [-1,1]){
@@ -260,20 +263,6 @@ export function blocks({frame,display,prism,box,post,arch,windowBay,railing,labe
     }
   }
   frame();
-  // The southern skyline rises behind Queen's Road.
-  // Uneven hillside beyond the street. Only the ridge is in sight, not a surveyed contour.
-  for(let layer=0;layer<2;layer++){
-    const verts=[],faces=[];
-    for(let i=0;i<=400;i++){
-      const x=(i-200)*1.05,z=199+42*layer+6*Math.cos(x*.087);
-      const y=66+27*layer+8*Math.sin(x*.038+layer)+6*Math.cos(x*.086)+2.24*Math.sin(x*.25)+.572*Math.sin(i*18.137)+.794*Math.cos(i*34.19);
-      verts.push(x,-3,z-21,x,y,z);
-      if(i){const j=i*2;faces.push(j-2,j-1,j,j-1,j+1,j)}
-    }
-    const g=new T.BufferGeometry();
-    g.setAttribute('position',new T.Float32BufferAttribute(verts,3));g.setIndex(faces);g.computeVertexNormals();
-    add(g,layer?0x5a7b7b:0x6c8172,0,0,0,1,1,1);
-  }
   for(const s of [-1,1])for(let j=0;j<4;j++){
     const h=14+3.4*(j%3);
     for(const z of [-19,39]){

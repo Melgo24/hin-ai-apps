@@ -1,3 +1,4 @@
+import {walking,viewpoints,allViews,deckHeight} from './navigation.js';
 import {strict as assert} from 'node:assert';
 import fs from 'node:fs';
 import * as T from 'three';
@@ -5,10 +6,10 @@ import {buildCity} from './city.js';
 const noop=()=>{};
 globalThis.document={createElement:()=>({getContext:()=>new Proxy({getImageData:()=>({data:[]}),createRadialGradient:()=>({addColorStop:noop})},{get:(t,key)=>t[key]||noop})})};
 const scene=new T.Scene();
-const {blockers:obstacles,setPeople,updateDetail}=buildCity(scene);
+const {blockers:obstacles,setPeople,updateDetail,sidewalk}=buildCity(scene);
 const main=fs.readFileSync('main.js','utf8');
 const eye=new T.Vector3(36.955,1.65,15.307);
-const {free,move}=Function('eye','obstacles',main.slice(main.indexOf('  const pad='),main.indexOf('  function land('))+'return {free,move}')(eye,obstacles);
+const {free,move,height}=walking(eye,obstacles,sidewalk);
 for(const [x,z] of [[36.955,15.307],[10.9,42.3],[13.6,-25.25],[17.8,14.72]])assert(free(x,z),[x,z].join());
 for(const [x,z] of [[0,0],[-17.3,8.18],[18.9,6.55],[2,35],[26,2.6],[23.1,24],[44,-6],[13,106],[52,0],[14.91,21.76],[15.51,94.458],[3,60.5],[23,76],[-2,72],[54,11.14]])assert(!free(x,z),'blocker '+[x,z]);
 
@@ -40,17 +41,30 @@ for(const [innerWidth,innerHeight] of [[1363,936],[1920,1080],[393,852],[844,390
 }
 console.log('PASS alignment of tower axis, finial and ground at 4 viewport sizes');
 
-const viewpoints=Function('PI',main.slice(main.indexOf('  const viewpoints='),main.indexOf('  const places='))+'return viewpoints')(Math.PI);
 assert.equal(viewpoints.length,12);
 for(const [name,x,z] of viewpoints)assert(free(x,z),'blocked stop '+name);
 for(let z=-61;z<=103;z+=.1)assert(free(11.5,z),'pedder '+z);
 for(let x=26;x<80;x+=.1){const z=7.67-(x-25.81)*Math.tan(.49);assert(free(x,z),'chater '+x);}
 for(let x=-31;x<52;x+=.1)assert(free(x,98),'queens '+x);
 console.log('PASS 12 viewpoints, footpath along 164m of Pedder Street, diagonal on Chater Road and crossing on Queen’s Road Central');
-import {profiles,bufferScale,chooseQuality,adaptiveScale,graphics} from './quality.js';
+import {profiles,bufferScale,chooseQuality,adaptiveScale,graphics,presentation} from './quality.js';
 import {makeRelief} from './photo.js';
-const extra=Function(main.slice(main.indexOf('  const clockView='),main.indexOf('  const places='))+'return clockView')();
-assert(free(extra[1],extra[2]));
+assert.equal(allViews.length,16);
+for(const [name,x,z] of allViews)assert(free(x,z),'blocked '+name);
+for(let z=-61;z>=-137;z-=.1)assert(free(12.48,z),'pier '+z);
+for(const [x,z] of [[6,-90],[13,-138],[4,-77],[18.864,-77.8],[8.651,-78.6],[17.349,-78.6],[6.24,-75.645],[15.35,-72.092],[2.01,-8.40],[-8.4,2.01],[.24,-8],[-9,.27]])assert(!free(x,z),'boundary '+[x,z]);
+for(let d=-3.3;d>=-40;d-=.1){
+  assert(free(.79,d),'pedder gallery '+d);
+  assert(free(d,.79),'des voeux gallery '+d);
+}
+for(let d=.65;d<3.8;d+=.1)assert(free(d,-21.72)&&free(-21.72,d),'arcade opening '+d);
+assert(!free(-6.92,3.3),'passer by outside arcade');
+setPeople(false);
+for(let d=.65;d<3.8;d+=.1)assert(free(d,-6.92)&&free(-6.92,d),'clear arcade opening '+d);
+setPeople(true);
+assert.equal(deckHeight(12.48,-111),.132);
+assert.equal(height(12.48,-67),1.65+.068);
+console.log('PASS arcade entrances, two colonnades, quay, pier and water boundaries');
 assert(!free(4.82,-4.22));
 assert.equal(chooseQuality('invalid',true,4096),'medium');
 assert.equal(chooseQuality('high',false,2048),'low');
@@ -63,6 +77,13 @@ assert.equal(graphics({getContext(){throw Error('no WebGL')}}),null);
 let calls=0;
 const fake={isContextLost:()=>false};
 assert.equal(graphics({getContext:()=>++calls===2?fake:null}),fake);
+const screen={width:0,height:0,style:{}};
+let changes=0;
+const fixed=presentation({setDrawingBufferSize(w,h){screen.width=w;screen.height=h;changes++}},screen,true);
+fixed.setSize(393,852,1);fixed.setSize(844,390,1.25);
+assert.deepEqual(fixed.size,{width:1055,height:487,rotate:true});
+fixed.setSize(393,852,1);
+assert(!fixed.size.rotate&&changes===1);
 const material=makeRelief({data:new Uint8Array(64).fill(128),width:4});
 assert.deepEqual([...material.image.data.slice(0,4)],[128,128,214,255]);
 const visible=()=>scene.children.filter(o=>o.isInstancedMesh&&o.visible).reduce((a,b)=>a+b.count,0);

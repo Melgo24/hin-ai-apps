@@ -9,7 +9,8 @@
   "scripts": {
     "build": "esbuild main.js --bundle --minify --outfile=dist/app.js --legal-comments=inline && node -e \"require('node:fs').copyFileSync('node_modules/three/LICENSE','dist/three-LICENSE.txt')\"",
     "test": "node verify.mjs",
-    "test:browser": "node browser-test.mjs"
+    "test:browser": "node browser-test.mjs",
+    "test:tour": "node browser-test.mjs --tour"
   },
   "devDependencies": {
     "playwright-core": "1.61.0"

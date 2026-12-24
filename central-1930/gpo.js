@@ -52,6 +52,62 @@ export function postOffice({frame,box,add,post,ball,rod,arch,label,solid,cone,se
     }
     box(x,y+h+.075,z,w+.246,.15,.29,shade);
   }
+  // 地下窗列以柚木、花崗石及半高瓷磚區分。門扇位置、分格、飾邊與五金為推算。
+  function gallery(x,w,index){
+    const teak=0x674932,trim=0x865835,brass=0xb39559,tile=0xb9b49a;
+    const doorway=index===3||index===9;
+    const bottom=doorway?.188:1.225,top=4.655;
+    const glassTop=3.184,panelW=w*.636;
+    box(x,.164,-1.214,w-.006,.027,2.018,0xa58f76);
+    box(x,.178,-.262,w-.004,.017,.156,shade);
+    box(x,.178,-2.136,w-.005,.029,.145,shade);
+    box(x,2.75,-2.264,w,5.239,.064,0xbeb4a3);
+    if(!doorway){
+      box(x,.701,-2.184,w-.014,1.067,.11,tile);
+      box(x,1.259,-2.119,w-.008,.079,.153,granite);
+      box(x,.274,-2.111,w-.008,.194,.156,shade);
+      box(x,1.183,-2.053,panelW+.295,.129,.337,limestone);
+      box(x,1.098,-2.091,panelW+.096,.083,.189,shade);
+    }else{
+      box(x,.197,-2.066,panelW+.332,.067,.365,limestone);
+      for(const f of [-1,1])box(x+f*(w+panelW+.104)*.25,.712,-2.183,(w-panelW-.131)*.5,1.062,.108,tile);
+    }
+    box(x,(top+bottom)*.5,-2.21,panelW+.096,top-bottom,.126,teak);
+    for(const f of [-1,1]){
+      const jamb=x+f*(panelW*.5+.064),leaf=x+f*panelW*.25;
+      box(jamb,(top+bottom)*.5,-2.127,.142,top-bottom+.099,.209,teak);
+      box(jamb+f*.086,(top+bottom)*.5,-2.056,.052,top-bottom+.133,.102,trim);
+      box(jamb+f*.138,(top+bottom)*.5,-2.093,.095,top-bottom+.126,.213,granite);
+      box(leaf,2.21,-2.102,panelW*.447,1.858,.066,window);
+      box(leaf,2.22,-2.035,.049,1.913,.061,teak);
+      for(const y of [1.286,1.871,2.49,3.142])box(leaf,y,-2.025,panelW*.462,.069,.076,teak);
+      box(leaf,3.968,-2.107,panelW*.446,1.284,.061,0x49616a);
+      box(leaf,3.967,-2.038,.062,1.303,.073,teak);
+      box(leaf,3.946,-2.029,panelW*.446,.061,.063,trim);
+      if(doorway){
+        box(leaf,.713,-2.12,panelW*.448,1.041,.158,teak);
+        for(const y of [.572,1.035]){
+          box(leaf,y,-2.011,panelW*.365,.356,.044,trim);
+          box(leaf,y,-1.991,panelW*.327,.286,.043,teak);
+        }
+        box(leaf,.273,-2.01,panelW*.424,.141,.033,0x927451);
+        const grip=x+f*.123;
+        box(grip,1.255,-1.971,.094,.326,.042,brass);
+        for(const y of [1.126,1.394])rod(grip,y,-1.98,grip,y,-1.858,.024,brass);
+        rod(grip,1.125,-1.861,grip,1.395,-1.861,.026,brass);
+        for(const y of [.58,1.933,2.944])post(jamb,y,-1.995,.038,.171,0x56473b);
+      }else{
+        box(leaf,1.479,-1.988,.068,.236,.042,brass);
+        ball(leaf,1.519,-1.924,.104,.091,.112,brass);
+      }
+    }
+    box(x,glassTop,-2.015,panelW+.071,.143,.142,teak);
+    box(x,glassTop+.1,-1.996,panelW+.141,.048,.184,trim);
+    box(x,(top+bottom)*.5,-2.046,.099,top-bottom,.154,teak);
+    box(x,top+.123,-2.058,panelW+.604,.242,.359,granite);
+    box(x,top+.262,-2.021,panelW+.721,.078,.45,limestone);
+    if(doorway)label(x,3.216,-1.886,1.274,.237,'POST  OFFICE',0x302e28,limestone);
+  }
   function capital(x,y,z,r){
     for(const [offset,factor,thick] of [[-.185,1.06,.074],[-.105,1.18,.092],[0,1.39,.12],[.092,1.52,.076]]){
       post(x,y+offset,z,r*factor,thick,limestone);
@@ -291,7 +347,8 @@ export function postOffice({frame,box,add,post,ball,rod,arch,label,solid,cone,se
       const deck=level>0&&(broad&&feature&&level<3);
       const outward=deck?1.206:front+.032;
       box(x,base+height*.5,-2.45,w+.009,height,.327,level===0?shade:brick);
-      door(x,base,-2.254,w*.621,height*.765);
+      if(level===0&&(face==='pedder'||face==='desvoeux'))gallery(x,w,index);
+      else door(x,base,-2.254,w*.621,height*.765);
       box(x,base-.095,-1.238+outward/2,w+.01,.196,2.75+outward,granite);
       box(x,base-.116,outward+.116,w+.017,.185,.29,limestone);
       box(x,base-.311,outward+.03,w+.008,.092,.268,shade);
@@ -322,15 +379,14 @@ export function postOffice({frame,box,add,post,ball,rod,arch,label,solid,cone,se
         }
       }
       if(level===0){
+        // 石縫背後仍有灰漿層，從廊內不應望穿柱身。
+        box(x-w/2,2.078,-.139,w-2*width-.046,3.884,.717,0x887f71);
         for(let k=0;k<12;k++)box(x-w/2,.326+.317*k,-.138,w-2*width,.305,.754,k%3===0?granite:bayStone);
         box(x-w/2,.479,-.119,w-2*width+.117,.623,.951,shade);
         for(const y of [.79,3.859,4.011])box(x-w/2,y,-.064,w-2*width+.119,.119,.915,limestone);
         arch(x,spring,-.163,width,.75,granite);
         if(face!=='north'){
-          box(x,1.053,-2.049,w*.691,.103,.176,granite);
-          for(let q=-2;q<=2;q++)box(x+q*w*.106,3.86,-2.067,.043,1.264,.051,0x583d2d);
           for(const s of [-1,1])post(x+s*(width+.056),2.41,.266,.088,3.02,granite);
-          if(index===3||index===9)label(x,3.19,-1.896,1.434,.25,'POST  OFFICE',0x302e28,limestone);
         }
         add(halfRound,shade,x,spring,.353,width+.013,width+.013,1);
         for(let j=1;j<=11;j++)box(x-w*.5,.167+j*.317,.235,w-2*width-.049,.018,.025,shade);
@@ -349,8 +405,9 @@ export function postOffice({frame,box,add,post,ball,rod,arch,label,solid,cone,se
           box(x,4.933,-1.37,w*.814,.138,1.803,shade);
           post(x,4.47,-1.054,.024,.921,dark);
           post(x,4.024,-1.054,.163,.057,dark);
-          ball(x,3.913,-1.054,.269,.327,.269,keystone);
-          for(const s of [-1,1])for(let t=0;t<4;t++)box(x+s*w*.151,1.42+t*.388,-2.061,w*.242,.041,.072,dark);
+          ball(x,3.913,-1.054,.269,.327,.269,0xfff1c5);
+          post(x,3.731,-1.054,.063,.076,dark);
+          for(const f of [-1,1])rod(x+f*.057,3.754,-1.054,x+f*.153,4.025,-1.054,.012,dark);
         }
         box(x,spring+width+.376,-.113,w,.64,.653,granite);
         for(let j=0;j<6;j++)box(x-w/2,spring+.154+j*.306,-.109,w-width*2,.295,.686,granite);
@@ -438,8 +495,14 @@ export function postOffice({frame,box,add,post,ball,rod,arch,label,solid,cone,se
       const fancy=i<2||i>=count-2||i===6||i===7;
       bay(face==='pedder'?-xx:xx,width,face,i,fancy);
     }
-    solid(0,-.233,len,.761);
+    if(face==='north')solid(0,-.233,len,.761);
+    else for(let i=0;i<=count;i++){
+      const u=i*width-len/2;
+      solid(u,-.073,.852,1.075);
+      if((face==='pedder'?i:count-1-i)%4===2)solid(u,.555,.233,.505);
+    }
     for(let k=1;k<=3;k++)stripePier(len*.5,levels[k],-.041,.586,levels[k+1]-levels[k],.654);
+    box(len*.5,2.074,-.139,.677,3.857,.703,0x887f71);
     for(let j=0;j<12;j++)box(len*.5,.326+.317*j,-.138,.708,.305,.754,granite);
     box(0,19.456,-3.09,len,.58,6.04,roof);
     for(let s of [-1,1])box(0,20.49,-3.236+s*1.584,len,.19,3.783,roof,s*.546);
