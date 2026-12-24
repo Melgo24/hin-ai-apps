@@ -2,7 +2,7 @@
 
 [進入街景](https://melgo24.github.io/hin-ai-apps/central-1930/) · [原相對照](https://melgo24.github.io/hin-ai-apps/central-1930/?view=photo) · [鳥瞰地圖](https://melgo24.github.io/hin-ai-apps/central-1930/?view=map)
 
-從第三代郵政總局出發，沿畢打街向南走到皇后大道中，或在遮打道口看看亞歷山大行和於仁行。V5.1 保留原有 12 個取景點和 10 個鳥瞰地標，另設[鐘樓特寫](./?view=clock)、[郵局拱廊](./?view=arcade)、[碼頭上蓋](./?view=deck)及[碼頭望海](./?view=harbour)。按問號揀低、中、高畫質及幀率顯示。無 WebGL 2 時可看三張模型截圖。
+從第三代郵政總局出發，沿畢打街向南走到皇后大道中，或在遮打道口看看亞歷山大行和於仁行。V5.2 共有 19 個取景點，保留原有 12 個取景點和 10 個鳥瞰地標，另設[鐘樓特寫](./?view=clock)、[郵局拱廊](./?view=arcade)、[碼頭上蓋](./?view=deck)、[碼頭望海](./?view=harbour)、[於仁行櫥窗](./?view=pacific)、[華人行商舖](./?view=theatre)及[畢打行拱廊](./?view=pedderhall)。按問號揀低、中、高畫質及幀率顯示。無 WebGL 2 時可看三張模型截圖。
 
 [戰後霓虹夜景 · AI 重構](./neon.html) · [考證紀錄](./HISTORICAL_SOURCES.md) · [架構與測試](./PROJECT.md) · [發展路線](./ROADMAP.md)
 
@@ -52,7 +52,7 @@ npm run test:tour
 ```
 
 - 瀏覽器測試使用已安裝的 Chrome，亦可以環境變數 BROWSER 指定 msedge。使用者只需解壓後開啟 index.html。
-- test:tour 另測八個場景各 12 秒及延遲恢復。BROWSER=webkit 可用 Playwright WebKit，先執行 npx playwright-core install webkit。這個引擎測試不能替代 iPhone 實測。
+- test:tour 另測十個場景各 12 秒及延遲恢復。BROWSER=webkit 可用 Playwright WebKit，先執行 npx playwright-core install webkit。這個引擎測試不能替代 iPhone 實測。
 - main.js 控制鏡頭、地標及原相對照，navigation.js 記錄步行界線、地面高度和取景點。
 - waterfront.js、terrain.js、vessels.js 建立卜公碼頭、山景及船隻。
 - city.js、blocks.js、district.js 和 gpo.js 建立街道、建築及交通工具。

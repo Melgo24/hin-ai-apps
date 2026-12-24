@@ -131,6 +131,52 @@ vec3 windows(vec3 pos, vec3 ray, vec2 wobble) {
 }
 `;
 
+// 辦公室窗玻璃後方的簡化斗室。從觀察點穿過玻璃向室內投射，
+// 按視角先遇到側牆、天花或後牆。所有間隔、窗簾和書架均為示意。
+const room=`
+#ifdef OFFICE
+vec3 behindGlass(vec2 uv,vec3 incident,vec3 n,float phase){
+  vec3 along=normalize(vec3(n.z,0.,-n.x)+vec3(.00001,0.,.00001));
+  vec2 dir=vec2(dot(incident,along),incident.y)/max(.085,-dot(incident,n));
+  vec2 origin=mix(vec2(.147,.157),vec2(.853,.859),uv);
+  vec2 distances=(step(vec2(0.),dir)-origin)/(dir+vec2(.00002));
+  float farWall=1.24+.97*phase;
+  float depth=min(farWall,min(abs(distances.x),abs(distances.y)));
+  vec2 at=origin+dir*depth;
+  float side=step(abs(distances.x),depth+.001);
+  float end=step(farWall,depth+.001);
+  vec2 wall=vec2(mix(at.x,depth/farWall,side),at.y);
+  vec3 plaster=mix(vec3(.146,.122,.084),vec3(.093,.106,.101),step(.51,phase));
+  float lining=1.-smoothstep(.29,.32,wall.y);
+  vec3 room=mix(plaster,vec3(.069,.037,.019),lining);
+  float shelves=step(.46,fract(phase*4.277))*step(wall.x,.66)*step(.113,wall.x)*step(wall.y,.77);
+  float books=fract(wall.y*8.);
+  float volume=fract(wall.x*25.+.123*floor(wall.y*8.));
+  vec3 binding=mix(vec3(.033,.036,.03),vec3(.128,.060,.026),step(.33,volume));
+  room=mix(room,binding*(.5+.42*step(.15,books)),shelves);
+  vec2 shade=clamp(min(wall,1.-wall)*8.,0.,1.);
+  room*=.66+.34*shade.x*shade.y;
+  if(side+end<.5)room=at.y>.5?plaster*.94:vec3(.047,.031,.022);
+  room*=.48+.31*(1.-min(depth/farWall,1.));
+  // 前景布簾、遮陽捲簾和木百葉各有獨立的分佈。
+  vec2 cloth=uv+dir*.046;
+  float pleat=.86+.128*sin(cloth.x*72.)+.063*sin(cloth.x*169.);
+  float drape=(1.-smoothstep(.121,.156+phase*.23,min(cloth.x,1.-cloth.x)))*step(.53,phase);
+  room=mix(room,vec3(.217,.189,.133)*pleat,drape*.82);
+  if(phase<.41){
+    float endShade=.382+1.363*phase;
+    float blind=smoothstep(endShade-.018,endShade,cloth.y);
+    float scale=cloth.y*29.;
+    float lath=(1.-smoothstep(.55,1.4,fwidth(scale)))*(fract(scale)-.5);
+    vec3 clothTone=mix(vec3(.265,.203,.133),vec3(.079,.075,.051),step(.21,phase));
+    room=mix(room,clothTone*(.88+.43*lath),blind);
+    room*=.991-.256*(1.-smoothstep(.002,.014,abs(cloth.y-endShade)));
+  }
+  return room;
+}
+#endif
+`;
+
 const weather=`
   #if defined(STONE) || defined(STONE_RING) || defined(TIMBER)
     if(cameraPosition.y<-.55&&surface.y<-.5375)discard;
@@ -164,23 +210,39 @@ const weather=`
     float seam=abs(abs(road.y-9.66)-1.48);
     float nearRail=1.-smoothstep(.08,.28,abs(seam-.54));
     float cobbles=1.-smoothstep(.72,.97,seam+.075*stain.r);
-    float sideDist=min(abs(road.x-5.5),abs(road.x-20.5));
-    float curb=(1.-smoothstep(.08,.61,sideDist))*(smoothstep(18.,20.,road.y)-smoothstep(90.,92.,road.y));
-    curb=max(curb,(1.-smoothstep(.09,.58,min(abs(road.y-4.5),abs(road.y-17.5))))*smoothstep(8.,11.,street));
-    float run=abs(fract((road.x+stain.r*.06-1.)/3.6)-.5);
-    float wheel=(1.-smoothstep(.02,.15,abs(run-.205)))*(1.-smoothstep(6.,8.,street));
-    float band=texture2D(patina,road*vec2(.16,.037)).g;
-    float patches=stain.r*.33+pores.a*.18+dust.r*.34+band*.15;
-    float puddle=smoothstep(.56,.67,patches+.09*curb);
-    vec3 asphalt=vec3(.264,.258,.249)*(.99-.09*wheel);
-    glossPatch=clamp(.48*puddle+curb*.36+.16*wheel,0.,.82);
-    jointDepth=cobbles*(1.-smoothstep(.11,.32,diffuseColor.g))*.46;
-    diffuseColor.rgb=mix(asphalt,diffuseColor.rgb,cobbles*.58);
-    diffuseColor.rgb*=clamp(1.+.41*(patches-.5)+.55*(stain.b-.5)+.19*(pores.a-.5)+.18*(band-.5)-nearRail*.17-.29*curb-.08*puddle,.19,1.7);
+    // 電車路和畢打街採不同方向的車轍。大尺度修補、石屎接縫與微粒各自過濾，
+    // 避免遠景的細顆粒被 mipmap 平均後，成條街變成單一色塊。
+    float along=(1.-smoothstep(6.,8.1,street))*(1.-smoothstep(89.,94.,road.y));
+    along*=max(smoothstep(14.,20.,road.y),1.-smoothstep(1.9,6.,road.y));
+    float sideDist=min(abs(road.x-5.5),abs(road.x-mix(19.,20.5,smoothstep(4.,18.,road.y))));
+    float gutter=min(abs(road.y-4.5),abs(road.y-17.5));
+    gutter=min(gutter,min(abs(road.y-92.11),abs(road.y-102.825)));
+    float kerbDist=mix(gutter,sideDist,along);
+    float curb=(1.-smoothstep(.04,.627,kerbDist))*max(along,smoothstep(7.,10.,street));
+    vec2 st=mix(road.yx,road,along);
+    vec4 broad=texture2D(patina,road*.0129);
+    vec4 band=texture2D(patina,st*vec2(.077,.013)+broad.ar*.016);
+    float patches=stain.r*.16+pores.a*.092+dust.r*.2+band.g*.17+broad.r*.378;
+    float run=abs(fract((st.x+.083*band.r-.048*broad.g-1.32)/3.41)-.5);
+    float wheel=(1.-smoothstep(.012,.119,abs(run-.221)))*smoothstep(.25,.59,band.r);
+    float damp=smoothstep(.548,.696,patches+.094*curb);
+    float joint=abs(fract((st.y+(st.x-4.)*.061+broad.g*.12+stain.r*.049)*.19)-.5);
+    float splits=(1.-smoothstep(.0003,.004+fwidth(joint),joint))*
+      (1.-smoothstep(.006,.024,fwidth(joint)))*smoothstep(.451,.673,band.g);
+    float repair=smoothstep(.534,.573,broad.a*.47+broad.r*.36+stain.r*.17);
+    vec3 asphalt=mix(vec3(.259,.248,.236),vec3(.193,.187,.182),repair);
+    asphalt*=1.047-.14*wheel-.38*splits;
+    vec3 gravel=texture2D(patina,road*.312).rgb;
+    float flecks=.39*(gravel.b-.5)+.28*(gravel.r-.5);
+    glossPatch=clamp(.49*damp+curb*.36+.193*wheel+.176*repair,0.,.823);
+    jointDepth=cobbles*(1.-smoothstep(.11,.32,diffuseColor.g))*.57+splits*.26;
+    diffuseColor.rgb=mix(asphalt,diffuseColor.rgb*vec3(1.08,1.045,1.01),cobbles*.791);
+    diffuseColor.rgb*=clamp(1.+1.12*(patches-.5)+.27*(stain.b-.5)+flecks+
+      .27*(band.g-.5)-nearRail*.224-.322*curb-.09*damp,.215,1.68);
     vec3 flatRay=reflect(ray,normalize(n+vec3(stain.r-.5,0.,stain.a-.5)*.145));
     vec3 glint=windows(surface,flatRay,pores.ga-.5);
     float trackWear=exp(-pow(abs(seam-.54)*7.,2.));
-    totalEmissiveRadiance+=glint*(.02+.04*puddle+.02*trackWear)*shine;
+    totalEmissiveRadiance+=glint*(.012+.086*damp+.037*trackWear)*shine;
   #elif defined(BRICK)
     vec2 coursing=(coord+.0018*vec2(stain.r,pores.r))/vec2(.231,.078);
     coursing.x+=.5*mod(floor(coursing.y),2.);
@@ -216,7 +278,29 @@ const weather=`
     totalEmissiveRadiance+=vec3(.039,.042,.04)*shine*(1.-jointDepth);
   #elif defined(WALK)
     jointDepth=(1.-smoothstep(.1,.42,diffuseColor.g))*.78;
-    diffuseColor.rgb*=clamp(.96-dirt*.52-underArcade*.26+wear*.8,.52,1.29);
+    float slabShade=texture2D(patina,coord*.029).r;
+    float edgeSoil=smoothstep(.51,.72,slabShade*.61+stain.g*.39);
+    float passage=min(abs(street-12.),abs(street-9.8));
+    float scuffs=smoothstep(.49,.69,pores.r*.36+stain.r*.64)*(1.-smoothstep(.31,1.42,passage));
+    diffuseColor.rgb*=clamp(.965-dirt*.57-underArcade*.238+wear*.83+
+      .46*(slabShade-.5)-.129*edgeSoil+.103*scuffs-.114*jointDepth,.44,1.346);
+  #elif defined(SHOP_GLASS)
+    vec3 refl=windows(surface,spec,(stain.ra-.5)*.71);
+    float sky=smoothstep(.04,.4,spec.y);
+    refl=mix(refl,vec3(.638,.773,.905),sky);
+    float grime=clamp(.21-stain.g*.17+.062*stain.b,.06,.269);
+    diffuseColor.a=clamp(.064+shine*.382+.51*grime+.135*edge,.097,.529);
+    diffuseColor.rgb*=.095;
+    totalEmissiveRadiance=refl*(.576+.17*stain.r)+.035*dust.rrr;
+  #elif defined(OFFICE)
+    vec3 refl=windows(surface,spec,(stain.ra-.5)*.84);
+    refl=mix(refl,vec3(.59,.741,.851),smoothstep(.08,.38,spec.y));
+    vec3 interior=behindGlass(edgeUV,ray,n,variation);
+    float glassStrength=.082+.426*shine+.061*variation;
+    float occluded=(.75+.25*smoothstep(.01,.439,edgeUV.y))*(1.-.39*edge);
+    float grime=.85+.205*stain.r+.156*(dust.r-.5)+.054*(pores.g-.5);
+    diffuseColor.rgb*=.12+.14*variation;
+    totalEmissiveRadiance+=(interior*(1.-glassStrength)+refl*glassStrength)*grime*occluded;
   #elif defined(PANE)
     vec3 refl=windows(surface,spec,vec2(stain.r-.5,pores.r-.5));
     float amount=.16+shine*.42+.15*variation;
@@ -277,6 +361,13 @@ const weather=`
   #elif defined(TIMBER)
     vec4 fibres=texture2D(patina,coord*vec2(2.05,.197));
     diffuseColor.rgb*=clamp(.96+.57*(fibres.g-.5)+.24*(fibres.b-.5)-.25*groundLevel-.15*dirt,.46,1.35)*bayLight;
+  #elif defined(CLOTH)
+    vec2 weave=coord*vec2(4.1,2.8);
+    float thread=texture2D(patina,weave).b;
+    diffuseColor.rgb*=bayLight*(.97+.11*(thread-.5));
+  #elif defined(SKIN)
+    diffuseColor.rgb*=bayLight;
+    totalEmissiveRadiance+=diffuseColor.rgb*vec3(.047,.026,.013);
   #elif defined(LAMP)
     totalEmissiveRadiance=vec3(.85,.72,.51);
   #elif defined(LETTERING)
@@ -308,7 +399,7 @@ const weather=`
 const mappedNormal=`
   #if defined(SEA)
     normal=normalize(mat3(viewMatrix)*rn);
-  #elif !defined(HILLSIDE) && !defined(PANE) && !defined(LAMP) && !defined(LETTERING)
+  #elif !defined(SKIN) && !defined(CLOTH) && !defined(HILLSIDE) && !defined(PANE) && !defined(OFFICE) && !defined(SHOP_GLASS) && !defined(LAMP) && !defined(LETTERING)
     // 以立面實際方向解讀世界座標紋理，避免大牆、窗框用相同的拉伸 UV。
     vec3 uAxis=weights.y>.72?vec3(1,0,0):(weights.x>weights.z?vec3(0,0,1):vec3(1,0,0));
     vec3 vAxis=weights.y>.72?vec3(0,0,1):vec3(0,1,0);
@@ -325,8 +416,9 @@ const mappedNormal=`
 
 export function finishSurface(kind='STONE',map=null){
   const metal=kind==='RAIL'||kind==='METAL';
-  const roughness=kind==='PANE'?.16:kind==='SEA'?.41:metal?.46:kind==='TIMBER'?.68:.86;
+  const roughness=kind==='PANE'||kind==='OFFICE'?.16:kind==='SEA'?.41:metal?.46:kind==='TIMBER'?.68:.86;
   const mat=new T.MeshStandardMaterial({map,roughness,metalness:metal?.54:0});
+  if(kind==='SHOP_GLASS'){mat.transparent=true;mat.depthWrite=false;mat.roughness=.2}
   mat.defines={...mat.defines,[kind]:1};
   mat.onBeforeCompile=shader=>{
     shader.uniforms.patina={value:grain};
@@ -347,7 +439,7 @@ export function finishSurface(kind='STONE',map=null){
       #endif
       surface=(modelMatrix*vec4(surface,1.)).xyz;
     `);
-    shader.fragmentShader=common+'uniform sampler2D patina,relief;\n'+reflection+shader.fragmentShader.replace('#include <color_fragment>','#include <color_fragment>\n'+weather)
+    shader.fragmentShader=common+'uniform sampler2D patina,relief;\n'+reflection+room+shader.fragmentShader.replace('#include <color_fragment>','#include <color_fragment>\n'+weather)
       .replace('#include <normal_fragment_maps>','#include <normal_fragment_maps>\n'+mappedNormal)
       .replace('#include <roughnessmap_fragment>',`
         #include <roughnessmap_fragment>

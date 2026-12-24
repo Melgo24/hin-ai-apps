@@ -22,12 +22,12 @@ export function buildCity(scene) {
   const timberTints=new Set([0x573827,0x583e30,0x593c2c,0x674932,0x514133,0x513827,0x583d2d]);
   const metalTints=new Set([0xb39559,0xb9b3a4,0xa48958,0x927451,0xbb9560]);
   function add(shape,color,x,y,z,w,h,d,q=null){
-    const kind=shape.userData.surface||(shape.attributes.color?'STONE_RING':color===0xb9b49a||color===0xa58f76?'CERAMIC':color===0x99533e?'BRICK':color===0xfff1c5?'LAMP':paneTints.has(color)?'PANE':color===0xb1aaa0?'RAIL':color===0x779698?'SEA':timberTints.has(color)?'TIMBER':metalTints.has(color)?'METAL':'STONE');
+    const kind=shape.userData.surface||(shape.attributes.color?'STONE_RING':color===0xb9b49a||color===0xa58f76?'CERAMIC':color===0x99533e?'BRICK':color===0xfff1c5?'LAMP':color===0x354852?'OFFICE':paneTints.has(color)?'PANE':color===0xb1aaa0?'RAIL':color===0x779698?'SEA':timberTints.has(color)?'TIMBER':metalTints.has(color)?'METAL':'STONE');
     transform.compose(new T.Vector3(x,y,z),q||rot.identity(),new T.Vector3(w,h,d)).premultiply(origin);
     const size=Math.max(w,h,d);
-    const small=shape===detailOrb||(shape===cube&&size<.26)||(shape===cyl&&w<.05&&size<1.1);
+    const small=!!shape.userData.detail||shape===detailOrb||(shape===cube&&size<.26)||(shape===cyl&&w<.05&&size<1.1);
     const cell=small?24:48;
-    const zone=(shape===cube||shape===cyl||shape===detailOrb||section==='people')?
+    const zone=(small||shape===cube||shape===cyl||shape===detailOrb||section==='people')?
       Math.floor((transform.elements[12]+8)/cell)+','+Math.floor((transform.elements[14]+6)/cell):'';
     const id=[kind,shape.id,section==='people'?'p':section==='harbour'?'h':'c',zone,small].join('/');
     if(!batches.has(id)) batches.set(id,{shape,kind,section,small,matrices:[],colors:[]});
@@ -181,7 +181,7 @@ export function buildCity(scene) {
       if(stone)add(cone,c,dx,y+.45,z,.22,.43,.22);
     }
   }
-  const display=shopfronts({box,rod,panel,texture});
+  const display=shopfronts({add,box,rod,post,panel,texture});
   const kit={frame,display,prism,box,add,post,ball,rod,arch,label,solid,cone,windowBay,railing,sectionName:name=>section=name};
   postOffice(kit);
   blocks(kit);
@@ -451,7 +451,7 @@ export function buildCity(scene) {
     shadeGround(x,z,Math.abs(Math.cos(a))>.5?3.39:6.84,Math.abs(Math.cos(a))>.5?6.81:3.42,.024);
   }
   saloon(6.774,76.612,Math.PI-.044,0x453731);
-  saloon(19.203,49.184,.013,0x2f3933);
+  saloon(19.203,38.15,.013,0x2f3933);
   saloon(-12.712,93.482,Math.PI/2+.014,0x28353d);
   saloon(74.58,15.734,-Math.PI/2-.036,0x443737);
   saloon(-37.18,15.286,-Math.PI/2+.018,0x293638);
@@ -468,7 +468,7 @@ export function buildCity(scene) {
     if(shape.attributes.color)materials.get(kind).vertexColors=true;
     const mesh=new T.InstancedMesh(shape,materials.get(kind),matrices.length);
     matrices.forEach((m,i)=>{mesh.setMatrixAt(i,m);mesh.setColorAt(i,colors[i])});
-    mesh.castShadow=!small&&kind!=='HILLSIDE'&&kind!=='SEA'&&kind!=='PANE';
+    mesh.castShadow=!small&&kind!=='HILLSIDE'&&kind!=='SEA'&&kind!=='PANE'&&kind!=='OFFICE'&&kind!=='SHOP_GLASS';
     mesh.receiveShadow=true;
     mesh.computeBoundingSphere();
     if(!small&&kind!=='SEA'&&(section==='harbour'||(section==='people'&&mesh.boundingSphere.center.z< -63)))mesh.layers.enable(1);

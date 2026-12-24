@@ -5,11 +5,28 @@ import * as T from 'three';
 // Each outfit shares a small number of lathed meshes across the street.
 export function residents({add,rod,ball,post,box,frame,solid,shadeGround,sidewalk:walkway}) {
   const profile=rows=>new T.LatheGeometry(rows.map(([y,r])=>new T.Vector2(r,y)),14);
+  // Bake small vertical pleats into each shared garment, including the seam.
+  function fabric(rows,depth=.037){
+    const geo=profile(rows),p=geo.attributes.position;
+    for(let i=0;i<p.count;i++){
+      const x=p.getX(i),z=p.getZ(i),y=p.getY(i),a=Math.atan2(x,z);
+      const fold=1+depth*(Math.cos(5*a+1.9*y)+.57*Math.sin(3*a-3.6*y));
+      p.setXYZ(i,x*fold,y,z*fold);
+    }
+    geo.computeVertexNormals();
+    geo.userData.surface='CLOTH';
+    return geo;
+  }
   const head=profile([[0,.03],[.018,.064],[.07,.081],[.135,.091],[.181,.079],[.208,.057],[.234,0]]);
   const hair=profile([[0,.09],[.04,.094],[.079,.085],[.11,.066],[.13,.018],[.132,0]]);
-  const shirt=profile([[0,.187],[.065,.194],[.169,.162],[.31,.189],[.408,.207],[.443,.18],[.491,.082],[.523,.082],[.525,.061]]);
-  const skirt=profile([[0,.26],[.016,.26],[.465,.206],[.75,.183],[.79,.166],[.79,0]]);
-  const trouser=profile([[0,.078],[.012,.089],[.06,.083],[.084,.09],[.21,.079],[.38,.088],[.48,.081],[.49,.073]]);
+  head.userData.surface='SKIN';
+  const shirt=fabric([[0,.187],[.065,.194],[.169,.162],[.31,.189],[.408,.207],[.443,.18],[.491,.082],[.523,.082],[.525,.061]]);
+  const skirt=fabric([[0,.277],[.016,.277],[.186,.247],[.465,.208],[.75,.183],[.79,.166],[.79,0]],.072);
+  const sleeve=fabric([[-.025,.048],[.08,.065],[.48,.058],[.72,.051],[.86,.062],[.99,.056],[1.006,.036]]);
+  const cuff=fabric([[0,.037],[.019,.049],[.145,.048],[.158,.056],[.29,.049],[.68,.058],[.89,.051],[1,.055]]);
+  const felt=profile([[0,0],[0,.162],[.005,.166],[.011,.16],[.015,.102],[.054,.098],[.095,.089],[.105,.078],[.086,.046],[.086,0]]);
+  felt.userData.surface='CLOTH';
+  const trouser=fabric([[0,.078],[.012,.089],[.06,.083],[.084,.09],[.21,.079],[.38,.088],[.48,.081],[.49,.073]]);
   const bag=profile([[0,.122],[.015,.13],[.165,.157],[.17,.163],[.184,.161],[.185,.141],[.008,.114],[.008,0]]);
   const canopy=profile([[0,.57],[.016,.574],[.11,.386],[.174,.2],[.213,.055],[.25,0]]);
   const dress=[0xe6dccc,0x202831,0xf6f1df,0x434443,0xd6cdb9,0x393832,0xede7d3,0x9a988e,0xf6efda];
@@ -24,7 +41,7 @@ export function residents({add,rod,ball,post,box,frame,solid,shadeGround,sidewal
     shadeGround(x,z,1.14,1.54,y+.009);
     const long=index%3===1,umbrella=long&&index%2===1;
     const scale=long?.93:1+(index%4)*.014;
-    const step=index%4===0?.035:.103+.024*(index%4);
+    const step=index%4===0?.035:long?.079:.103+.024*(index%4);
     const color=dress[index%dress.length],bottom=trousers[index%4];
     const h=scale*1.44+y;
     // torso, collar, overlapping placket and hem
@@ -35,7 +52,7 @@ export function residents({add,rod,ball,post,box,frame,solid,shadeGround,sidewal
     post(0,h-.047,.012,.061,.145,skin);
     box(.014,y+1.137*scale,.122,.017,.4,.016,color);
     for(let k=0;k<4;k++)ball(.018,y+(1.07+k*.075)*scale,.13,.014,.014,.009,black);
-    if(long)add(skirt,color,0,y+.17,0,1,scale,.73);
+    if(long)add(skirt,color,0,y+.17,0,1,scale,.84);
     else {
       add(trouser,bottom,0,y+.808*scale,0,2.01,.214,1.28);
       post(0,y+.912*scale,0,.145,.027,0x372c24);
@@ -47,9 +64,12 @@ export function residents({add,rod,ball,post,box,frame,solid,shadeGround,sidewal
       const hip=new T.Vector3(dx,y+.91*scale,0);
       ball(dx,y+.054,step*s+.054,.117,.101,.267,shoes);
       ball(dx,y+.086,step*s-.016,.121,.112,.15,shoes);
-      for(const [from,to] of [[foot,knee],[knee,hip]]){
+      // Only the ankles are visible under the long hem. Stop the shin
+      // inside the skirt so the trouser knees cannot cut through the cloth.
+      const legs=long?[[foot,new T.Vector3(dx*.86,y+.29,step*s*.53)]]:[[foot,knee],[knee,hip]];
+      for(const [from,to] of legs){
         const delta=to.clone().sub(from);
-        add(trouser,long?black:bottom,from.x,from.y,from.z,long?.75:1,delta.length()/.48,1.11,new T.Quaternion().setFromUnitVectors(identity,delta.normalize()));
+        add(trouser,long?black:bottom,from.x,from.y,from.z,long?.68:1,delta.length()/.48,long?.74:1.11,new T.Quaternion().setFromUnitVectors(identity,delta.normalize()));
       }
       const raised=umbrella&&s===1;
       const elbowZ=-s*step*.57;
@@ -57,10 +77,12 @@ export function residents({add,rod,ball,post,box,frame,solid,shadeGround,sidewal
       const elbowY=shoulderY-.278;
       const handY=raised?shoulderY-.112:elbowY-.256;
       const handZ=raised?.22:elbowZ+.074-s*step*.42;
-      rod(s*.174,shoulderY,0,s*.243,elbowY,elbowZ,.068,color);
+      const upper=new T.Vector3(-s*.069,shoulderY-elbowY,-elbowZ);
+      const lower=new T.Vector3(-s*.008,elbowY-handY-.032,elbowZ-handZ);
+      add(sleeve,color,s*.243,elbowY,elbowZ,1,upper.length(),1.13,new T.Quaternion().setFromUnitVectors(identity,upper.normalize()));
       ball(s*.174,shoulderY,0,.139,.137,.143,color);
       ball(s*.242,elbowY,elbowZ,.123,.128,.127,color);
-      rod(s*.243,elbowY,elbowZ,s*.251,handY+.032,handZ,.052,color);
+      add(cuff,color,s*.251,handY+.032,handZ,1,lower.length(),1.02,new T.Quaternion().setFromUnitVectors(identity,lower.normalize()));
       ball(s*.25,handY,handZ,.066,.122,.085,skin);
       if(raised){
         rod(.25,handY-.11,.219,.35,h+.456,-.014,.012,0x4d3720);
@@ -102,8 +124,8 @@ export function residents({add,rod,ball,post,box,frame,solid,shadeGround,sidewal
     if(long)ball(0,h+.123,-.119,.15,.147,.132,black);
     else if(index%5!==0){
       const hat=index%4===0?0x383431:0xd3c39e;
-      post(0,h+.177,0,.181,.016,hat);
-      post(0,h+.219,0,.112,.081,hat);ball(0,h+.248,0,.224,.083,.224,hat);post(0,h+.2,0,.114,.03,0x3a312a);
+      add(felt,hat,0,h+.176,0,index%2?.92:1,1,1.12);
+      post(0,h+.203,0,.104,.023,0x3a312a);
     }
   }
   const passers=[
@@ -138,6 +160,10 @@ export function residents({add,rod,ball,post,box,frame,solid,shadeGround,sidewal
   passers.push([6.138,-55.7,.21],[5.394,-56.12,1.231],[17.21,-58.96,3.21],[13.63,-65.59,.688],[10.92,-67.18,.043],[10.13,-67.5,-1.04],[15.16,-69.57,-.426],[21.914,-69.69,1.323],[22.623,-70.49,2.13]);
   passers.push([14.26,-82.84,.45],[14.97,-82.39,-2.64],[9.86,-87.33,1.39],[17.69,-99.364,1.71],
     [10.29,-111.161,.079],[14.08,-116.12,-.71],[15.23,-132.48,-.72],[16.109,-132.34,.47]);
+  // Keep the pavement under the Queen’s Road awnings open to walkers.
+  passers.push([-21.32,91.09,1.49],[-20.43,91.18,-1.84],[-17.31,91.61,1.75],
+    [-10.32,90.91,-1.48],[-9.55,91.34,-1.93],[4.33,83.12,3.15],[4.91,81.97,.44],
+    [22.19,81.35,2.93],[21.2,82.58,.25]);
   passers.forEach(([x,z,a],i)=>person(x,z,a,i));
   frame();
 }

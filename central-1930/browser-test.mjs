@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import {createServer} from 'node:http';
 import {readFile} from 'node:fs/promises';
+import {allViews} from './navigation.js';
 import {chromium,webkit} from 'playwright-core';
 import {checkPicture,walk,restore} from './render-checks.mjs';
 const tour=process.argv.includes('--tour');
@@ -42,7 +43,7 @@ try{
     const gl=document.querySelector('#view').getContext('webgl2'),ext=gl.getExtension('WEBGL_debug_renderer_info');
     return ext?gl.getParameter(ext.UNMASKED_RENDERER_WEBGL):'WebGL2';
   }));
-  assert.equal(await p.locator('#scenes button').count(),16);
+  assert.equal(await p.locator('#scenes button').count(),allViews.length);
   assert.equal(await p.locator('.landmark').count(),10);
   await p.keyboard.press('v');
   await p.locator('.landmark:visible').first().click();
@@ -70,7 +71,7 @@ try{
     await walk(p,key,4000);
   }
   if(tour){
-    for(const id of ['start','chater','south','pier','detail','arcade','deck','harbour']){
+    for(const id of ['start','chater','south','pier','detail','arcade','deck','harbour','theatre','pacific']){
       await p.locator('#help').click();
       await p.locator('#scenes [data-view="'+id+'"]').click();
       await walk(p,id,12000,true);

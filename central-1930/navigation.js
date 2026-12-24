@@ -19,7 +19,10 @@ export const additionalViews=[
   ['clock',3.935,-35.8,-2.739,.512,1.92,'告羅士打行鐘樓','GLOUCESTER BUILDING','十呎鐘面 · 斜頂鐘樓'],
   ['arcade',.85,-6.04,-.349,.067,1,'郵局拱廊','POST OFFICE ARCADE','沿畢打街柱廊向海旁行'],
   ['deck',12.24,-77.78,-.14,.104,1,'碼頭上蓋','BLAKE PIER SHELTER','仰望鋼桁架，沿中央通道可行到海邊'],
-  ['harbour',7.96,-127.77,.832,.056,1.29,'碼頭望海','VICTORIA HARBOUR','海岸、山形及船隻屬推算及視覺補充']
+  ['harbour',7.96,-127.77,.832,.056,1.29,'碼頭望海','VICTORIA HARBOUR','海岸、山形及船隻屬推算及視覺補充'],
+  ['pacific',19.37,5.31,-.798,.227,1,'於仁行櫥窗','UNION BUILDING','轉角輪船公司櫥窗 · 商品及海報為想像陳列'],
+  ['theatre',-31.42,94.29,-1.186,.204,1.13,'華人行商舖','QUEEN’S ROAD SHOPS','從戲院里方向望皇后大道中 · 招牌位置推算'],
+  ['pedderhall',8.32,55.68,2.33,.237,1,'畢打行拱廊','PEDDER ARCADE','畢打行地下三拱入口及柱廊']
 ];
 export const allViews=[...viewpoints,...additionalViews];
 
@@ -36,7 +39,8 @@ export function walking(eye,obstacles,sidewalk){
     const pedder=x>2.06&&x<23&&z> -65.05&&z<104.25;
     const apron=z<= -65&&z> -76.62&&x> -4.77&&x<30.77;
     const pier=z<= -76.55&&z> -137.24&&Math.abs(x-13)<5.35;
-    const arcade=(x>.48&&x<2.15&&z< -3.18&&z> -40.27)||
+    const arcade=(x>1.713&&x<2.15&&z>53.455&&z<67.53)||
+                 (x>.48&&x<2.15&&z< -3.18&&z> -40.27)||
                  (z>.48&&z<2.16&&x< -3.18&&x> -40.27);
     const queens=x> -32&&x<53&&z>90.61&&z<104.27;
     const desVoeux=x> -50&&x<85&&z>2.09&&z<19.37;

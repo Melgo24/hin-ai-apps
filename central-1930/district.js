@@ -1,9 +1,12 @@
+import {queensRoad} from './queens-road.js';
+import {asiatic} from './asiatic.js';
 // Approximate street envelopes. Facade references include FH01-313 (1933),
 // the Antiquities Advisory Board assessment 207, Gwulo 53042, 17574 and 15054.
 import * as T from 'three';
 export function district({frame,display,box,ball,post,rod,solid,label,arch,windowBay,add,railing,prism,sectionName}){
  const {PI,sin,cos}=Math,half=PI/2;
  const cream=0xe5dac4,light=0xefe8d8,ash=0xb2a793,ochre=0xb5a187,bronze=0x927451,soot=0x423a34,wood=0x593c2c,ink=0x243331,glass=0x294349,roof=0x645e57;
+ const {shade,chinaBay,hotelEntrance}=queensRoad({box,post,rod,label,add,ball});
  const fan=new T.CircleGeometry(1,24,0,PI),ring=new T.RingGeometry(.86,1,24,1,0,PI);
  function cornice(x,y,z,w,s=1){
    box(x,y-.16*s,z,w,.22*s,.47*s,ash);
@@ -16,7 +19,7 @@ export function district({frame,display,box,ball,post,rod,solid,label,arch,windo
  }
  function sash(x,y,z,w,h,div=2){
    box(x,y,z,w+.233,h+.284,.194,ash);
-   box(x,y,z+.101,w,h,.147,soot);box(x,y,z+.184,w-.139,h-.134,.025,glass);
+   box(x,y,z+.101,w,h,.147,soot);box(x,y,z+.184,w-.139,h-.134,.025,0x354852);
    for(let j=1;j<div;j++)box(x+w*(j/div-.5),y,z+.219,.046,h,.065,wood);
    for(let j of [-.073,.23])box(x,y+h*j,z+.231,w,.053,.085,soot);
    box(x,y-h*.5-.074,z+.127,w+.363,.158,.37,cream);
@@ -32,7 +35,7 @@ export function district({frame,display,box,ball,post,rod,solid,label,arch,windo
    box(x,y+r*1.081,z+.093,.243,.402,.147,light);
    if(glazed)for(let i=1;i<6;i++)rod(x,y,z,x+r*cos(PI*i/6),y+r*sin(PI*i/6),z,.019,soot);
  }
- function shop(x,z,w,h=4.37){
+ function shop(x,z,w,h=4.37,style){
    box(x,h*.5,z,w,h,.2,wood);
    for(const dir of [-1,1]){
      const xx=x+dir*w*.247;
@@ -44,7 +47,9 @@ export function district({frame,display,box,ball,post,rod,solid,label,arch,windo
    }
    for(const s of [-1,0,1])box(x+s*w*.487,h*.498,z+.103,.098,h,.211,wood);
    box(x,.169,z+.167,w+.087,.205,.388,ash);
-   if(Math.abs(x)>1.6&&Math.round(Math.abs(x)*5)%3!==1)display(x,z+.271,w,Math.floor(Math.abs(x)*3)%6);
+   if(style!==undefined){
+     if(style>=0)display(x,z+.271,w,style);
+   }else if(Math.abs(x)>1.6&&Math.round(Math.abs(x)*5)%3!==1)display(x,z+.271,w,Math.floor(Math.abs(x)*3)%6);
    for(let j=-2;j<=2;j++)box(x+j*w*.171,h*.918,z+.18,.037,h*.14,.063,wood);
  }
  function porch(x,y,z,r,c){
@@ -95,7 +100,7 @@ export function district({frame,display,box,ball,post,rod,solid,label,arch,windo
  function alexandraBay(x,w,round,index){
    const r=w*.406;
    box(x,10.995,-1.832,w+.052,21.83,.443,0x877c6d);
-   shop(x,-1.512,w-.27,4.657);
+   shop(x,-1.512,w-.27,4.657,round?-1:index<3?0:[5,-1,4,3][index%4]);
    if(round&&index!==1)display(x,-1.248,w-.45,0);
    if(!round&&index%3===1){
      post(x-w/2,10.976,.336,.061,21.884,0x493d33);
@@ -163,12 +168,37 @@ export function district({frame,display,box,ball,post,rod,solid,label,arch,windo
  dome(ax,az,29,1.211,1.16,0x586867);
  // Three-bay Pedder Building and the narrow block to its north.
  sectionName('pedder');
- body(-16.4,60.5,35.04,35.4,14.99,0xbeb398);
- frame(3,60.5,half);solid(0,-.749,15,1.986);
+ body(-16.65,60.5,34.54,35.4,14.99,0xbeb398);
+ frame(3,60.5,half);
+ // 畢打行的石柱、門及櫥窗各有獨立碰撞。舊版以整面外牆封死三個拱口。
+ solid(0,-1.939,15,.604);
+ for(const s of [-1,1]){
+   solid(2.403*s,-.068,1.084,.746);
+   solid(7.057*s,-.068,1.067,.746);
+ }
+ box(0,.149,-1.231,14.961,.028,1.872,0xafa696);
+ for(const s of [-1,1])box(0,.167,-1.231+s*.769,14.925,.021,.083,0x76614a);
+ box(0,4.419,-1.287,14.942,.19,1.959,ash);
  box(0,19.922,-1.307,14.965,30.91,1.615,0xd8cebb);
  for(let j=-1;j<=1;j++){
    const x=4.807*j,w=j?3.19:4.049,r=j?1.39:1.964;
-   shop(x,-1.524,w+.51);porch(x,3.657,0,r,0xd9cebd);
+   shop(x,-2.273,w+.51,4.37,j<0?4:j>0?3:-1);
+   box(x,4.276,-1.038,.33,.147,.33,ink);
+   ball(x,4.135,-1.048,.235,.294,.235,0xfff1c5);
+   if(!j){
+     box(x,3.643,-1.931,w-.157,.547,.109,0x3b3027);
+     label(x,3.633,-1.856,3.51,.352,'PEDDER  BUILDING',0x3b3027,light,0,false,false);
+     for(const s of [-1,1]){
+       box(x+s*1.741,1.864,-1.968,.476,1.087,.117,wood);
+       box(x+s*1.741,1.864,-1.895,.395,1.01,.043,bronze);
+       for(let v=0;v<7;v++)box(x+s*1.741,1.483+v*.127,-1.861,.333,.084,.039,ink);
+       box(x+s*.922,1.634,-2.087,.086,3.093,.133,wood);
+       for(const y of [1.025,1.534])rod(x+s*.11,y,-2.063,x+s*.11,y,-1.857,.023,bronze);
+       rod(x+s*.11,1.024,-1.858,x+s*.11,1.535,-1.858,.038,bronze);
+     }
+     box(x,.188,-1.919,w+.089,.117,.621,ash);
+   }
+   porch(x,3.657,0,r,0xd9cebd);
    for(let i=0;i<13;i++){
      const a=(i+.5)*PI/13;
      box(x+cos(a)*(r+.137),3.657+sin(a)*(r+.137),.165,.215,(r+.112)*.219,.199,i===6?light:cream,0,0,a);
@@ -178,6 +208,11 @@ export function district({frame,display,box,ball,post,rod,solid,label,arch,windo
      for(let k=0;k<9;k++)box(x+s*(r-.115),.446+k*.367,.014,.193,.336,.193,cream);
    }
    box(x,5.623,-.116,4.829,j?1.239:.654,.587,cream);
+   box(x,3.894+r,.289,.289,.673,.386,light);
+   for(const s of [-1,1]){
+     box(x+s*(r-.07),.502,-.131,.313,.732,.64,ash);
+     for(const y of [.856,3.261,3.518])box(x+s*(r-.07),y,.018,.349,.127,.579,light);
+   }
    for(let i=0;i<7;i++){
      const y=6.021+i*3.862;
      sash(x,y+1.751,-.435,w,2.774,j?3:4);
@@ -187,6 +222,10 @@ export function district({frame,display,box,ball,post,rod,solid,label,arch,windo
    }
    for(const s of [-1,1]){
      const X=x+s*(w*.5+.334);
+     for(const y of [.385,.927,3.643,5.192,5.726]){
+       box(X,y,.035,.715,y<.5?.451:.154,.648,ash);
+       box(X,y+.104,.11,.748,.062,.687,cream);
+     }
      blocks(X,0,.628,9.85,22);
      box(X,20.166,-.119,.616,20.553,.764,cream);
      for(let u=-2;u<=2;u++)box(X+u*.109,21.86,.28,.046,14.36,.066,light);
@@ -248,16 +287,25 @@ export function district({frame,display,box,ball,post,rod,solid,label,arch,windo
    for(let j=0;j<count;j++){
      const X=step*(j+.5-count/2);
      const turn=(j===0&&((hotel&&a===0)||(!hotel&&a!==0)))||(j===count-1&&((!hotel&&a===0)||(hotel&&a!==0)));
-     shop(X,turn?-.498:-1.521,step-(turn?.958:.169),5.07);
+     const storefront=hotel?[-1,3,-1,-1,5,2,-1,3][j]:[4,3,-1,5,2,-1,3,4,5][j];
+     shop(X,turn?-.498:-1.521,step-(turn?.958:.169),5.07,storefront);
      blocks(X-step/2,-.048,.72,hotel?5.529:10.227,hotel?13:22);
      if(hotel){
-       porch(X,3.872,-.032,step*.405,cream);
+       const r=step*.404;
+       arch(X,4.39,-.216,r,.59,cream,.419);
+       add(ring,ash,X,4.39,.108,r*1.095,r*.473,1);
+       box(X,5.063,.128,.314,.491,.26,light);
+       for(const s of [-1,1]){
+         box(X+s*r,4.291,.035,.612,.263,.721,cream);
+         box(X+s*r,.596,.011,.577,.909,.821,ash);
+         for(const y of [1.091,3.997,4.205])box(X+s*r,y,.082,.594,.094,.79,cream);
+       }
        for(const dir of [-1,1]){
          const u=X+dir*step*.403;
          post(u,2.047,.134,.162,3.69,ash);
          post(u,3.763,.134,.233,.27,cream);
        }
-       if(!turn&&j%2===0)canopy(X,3.656,.226,step*.971,1.782,0x714c40);
+       if(!turn&&j%3===1&&(a===0?j>1:j<3))shade(X,4.13,.226,step*.808,1.523,0x8b5a46);
      }
      else{
        box(X,5.644,-.285,step,1.236,.541,cream);
@@ -267,10 +315,7 @@ export function district({frame,display,box,ball,post,rod,solid,label,arch,windo
          box(u,2.873,.16,.304,5.437,.286,ash);
          for(let k=0;k<12;k++)box(u,.353+.437*k,.269,.341,.409,.107,cream);
        }
-       if(j%2){
-         for(const dir of [-1,1])rod(X+dir*.426,4.875,.164,X+dir*.426,4.875,1.172,.031,ink);
-         label(X,4.192,1.162,1.572,.658,'行  人  華',0x3c342d,light);
-       }
+       chinaBay(X,step,j,a===0,turn);
      }
      for(let m=0;m<(hotel?4:6);m++){
        const y=hotel?5.702+4.713*m:6.26+3.866*m;
@@ -299,10 +344,21 @@ export function district({frame,display,box,ball,post,rod,solid,label,arch,windo
          }
        }
      }
-     if(j%3===1&&!hotel)canopy(X,3.798,.056,step*.945,1.421,hotel?0x664136:0x6b7667);
+     if(!hotel){
+       const p=X-step*.5;
+       if(j%3===2){
+         post(p,h*.5,.317,.059,h-.194,0x605646);
+         for(let y=.875;y<h;y+=2.923)post(p,y,.317,.084,.109,0x7d6b55);
+       }
+       if((a===0?j===4:j===2))shade(X,9.311,.273,step*.785,1.247,0xc7b79e,true);
+     }
    }
    for(let y of hotel?[5.541,15.066,24.607]:[6.113,10.198,25.67,29.74])cornice(0,y,.069,width,1.223);
    railing(0,h+.127,0,width,cream,true);
+   if(hotel&&a!==0)hotelEntrance(step,step);
+   if(!hotel){
+     for(let k=0;k<count*4;k++)box((k+.5)*width/(count*4)-width*.5,5.842,.288,.174,.289,.455,cream);
+   }
  }
  lengthwise(3,79,half,5,22,false);
  lengthwise(-16.55,90,0,9,39.1,false);
@@ -310,51 +366,17 @@ export function district({frame,display,box,ball,post,rod,solid,label,arch,windo
  lengthwise(40.5,90,0,8,35,true);
  frame(3,90);
  blocks(0,0,.882,6.12,14);
- label(-4.12,5.426,.315,7.104,.852,"QUEEN'S  CAFETERIA",0x53322b,cream);
- label(-3.582,4.603,.358,4.314,.658,'店 茶 后 皇',0xe3d7c3,ink);
- label(.352,5.312,-6.514,7.211,.823,'CHINA  BUILDING',ink,cream,half);
+ box(-2.177,4.317,.596,2.897,.963,.173,wood);
+ label(-2.177,4.503,.691,2.77,.408,"QUEEN’S CAFETERIA",0xe4d5b6,ink,0,false,false);
+ label(-2.177,4.085,.691,2.77,.431,'店 茶 后 皇',0xe4d5b6,ink,0,false,false);
+ for(const s of [-1,1])rod(-2.177+s*1.079,4.711,.612,-2.177+s*1.079,5.812,.198,.024,ink);
+ box(.064,5.301,-6.51,.606,.964,7.324,ink);
+ label(.388,5.312,-6.514,7.211,.823,'CHINA  BUILDING',ink,cream,half);
  frame(23,90);
- blocks(0,0,.861,5.844,13);label(-.577,4.15,-6.236,9.27,.869,'HONGKONG  HOTEL',0x4b332b,light,-half);
+ blocks(0,0,.861,5.844,13);label(-.397,4.028,-2.171,3.237,.454,'HONGKONG  HOTEL',0x4b332b,light,-half);
  canopy(4.196,3.677,.224,7.772,1.967,0x635545);
  // Asiatic Building, terminating the view south down Pedder Street.
- body(13,117,27.72,32.625,21.83,0xcfc6b3);frame(13,105,PI);
- box(0,18.842,-.816,27.63,27.45,1.064,cream);
- for(let j=-3;j<3;j++){
-   const X=(j+.5)*4.216;shop(X,-.824,3.794,5.134);
-   blocks(X-2.09,-.053,.657,5.559,11);
-   for(let f=0;f<5;f++){
-     const y=7.121+f*3.788;
-     sash(X,y,-.222,1.913,2.613);
-     const pull=.204+((j+f*3+7)%5)*.14;
-     box(X,y+1.221-pull/2,.134,1.998,pull,.051,0xbeb5a0,.093);
-     for(const s of [-1,1])box(X+s*1.091,y,.07,.124,2.836,.24,light);
-     box(X,y-1.441,.184,2.426,.165,.54,cream);
-     box(X-2.09,y,-.129,.471,3.806,.376,0xd8cbb7);
-     if(f===4)box(X,y+1.586,.016,2.512,.195,.693,ash);
-   }
- }
- for(const y of [5.192,9.176,20.391,24.42,29.119,32.668])cornice(0,y,.063,27.956,1.262);
- for(const s of [-1,1]){
-   blocks(s*13.176,0,1.301,24.409,52);
-   sash(s*7.346,26.68,-.105,5.418,2.612,5);
-   sash(s*8.375,30.761,-.175,4.12,1.893,4);
-   for(const q of [4.056,10.732,12.72])post(s*q,26.722,.013,.247,4.389,cream);
-   for(let j=0;j<5;j++)box(s*(.9+j*2.416),23.86,.297,.363,.896,.681,ash);
- }
- box(0,24.386,.202,25.978,.252,1.844,ash);ironwork(0,24.485,1.126,25.883);
- sash(0,25.606,-.157,3.608,2.109,3);archTop(0,26.497,.093,1.798,ash,true);
- sash(0,30.948,-.113,3.24,2.171,3);
- frame(13,108.58);
- for(const [y,r,h,c] of [[32.742,3.963,.495,ash],[34.564,3.54,3.394,cream],[36.34,3.918,.442,light],[37.35,3.084,1.62,0x746759],[38.283,3.314,.359,cream]])post(0,y,0,r,h,c);
- for(let j=0;j<10;j++){
-   frame(13,108.58,j*PI/5);
-   box(0,34.59,3.555,.648,2.058,.183,glass);
-   for(let s of [-1,1])box(.463*s,34.59,3.556,.194,2.509,.276,light);
-   box(0,35.72,3.56,1.272,.186,.364,light);
-   post(0,37.428,3.064,.154,1.69,cream);
-   for(let k=0;k<6;k++)box(0,36.88+k*.204,3.124,.967,.135,.165,0x514b41,-.397);
- }
- dome(13,108.58,38.391,3.138,2.576,0x82908a);
+ asiatic({box,ball,frame,post,rod,add,display,solid},{body,blocks,sash,cornice,ironwork,archTop,dome});
  for(const s of [-1,1]){
    body(13+s*33.5,117,38.5,21.5,22.6,ash);
    frame(13+s*33.5,105.56,PI);

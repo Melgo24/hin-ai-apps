@@ -4,18 +4,23 @@ import fs from 'node:fs';
 import * as T from 'three';
 import {buildCity} from './city.js';
 const noop=()=>{};
-globalThis.document={createElement:()=>({getContext:()=>new Proxy({getImageData:()=>({data:[]}),createRadialGradient:()=>({addColorStop:noop})},{get:(t,key)=>t[key]||noop})})};
+globalThis.document={createElement:()=>({getContext:()=>new Proxy({getImageData:()=>({data:[]}),createLinearGradient:()=>({addColorStop:noop}),createRadialGradient:()=>({addColorStop:noop})},{get:(t,key)=>t[key]||noop})})};
 const scene=new T.Scene();
 const {blockers:obstacles,setPeople,updateDetail,sidewalk}=buildCity(scene);
 const main=fs.readFileSync('main.js','utf8');
 const eye=new T.Vector3(36.955,1.65,15.307);
 const {free,move,height}=walking(eye,obstacles,sidewalk);
 for(const [x,z] of [[36.955,15.307],[10.9,42.3],[13.6,-25.25],[17.8,14.72]])assert(free(x,z),[x,z].join());
-for(const [x,z] of [[0,0],[-17.3,8.18],[18.9,6.55],[2,35],[26,2.6],[23.1,24],[44,-6],[13,106],[52,0],[14.91,21.76],[15.51,94.458],[3,60.5],[23,76],[-2,72],[54,11.14]])assert(!free(x,z),'blocker '+[x,z]);
+for(const [x,z] of [[0,0],[-17.3,8.18],[18.9,6.55],[2,35],[26,2.6],[23.1,24],[44,-6],[13,106],[52,0],[14.91,21.76],[15.51,94.458],[1.67,60.5],[3,58.097],[3,62.903],[23,76],[-2,72],[54,11.14]])assert(!free(x,z),'blocker '+[x,z]);
 
 for(let i=0;i<25;i++)move(-.22,-.06);
 assert(eye.x<32);
+const checked=new Set();
 let total=0,tris=0;for(const m of scene.children)if(m.isInstancedMesh){
+ if(!checked.has(m.geometry)){
+   checked.add(m.geometry);
+   for(const attr of Object.values(m.geometry.attributes))assert(attr.array.every(Number.isFinite),'finite geometry');
+ }
  assert(m.instanceMatrix.array.every(Number.isFinite));
  assert(m.instanceColor.array.every(Number.isFinite));
  total+=m.count;tris+=(m.geometry.index?.count||m.geometry.attributes.position.count)*m.count/3;
@@ -46,11 +51,23 @@ for(const [name,x,z] of viewpoints)assert(free(x,z),'blocked stop '+name);
 for(let z=-61;z<=103;z+=.1)assert(free(11.5,z),'pedder '+z);
 for(let x=26;x<80;x+=.1){const z=7.67-(x-25.81)*Math.tan(.49);assert(free(x,z),'chater '+x);}
 for(let x=-31;x<52;x+=.1)assert(free(x,98),'queens '+x);
-console.log('PASS 12 viewpoints, footpath along 164m of Pedder Street, diagonal on Chater Road and crossing on Queen’s Road Central');
+console.log('PASS 12 original viewpoints, footpath along 164m of Pedder Street, diagonal on Chater Road and crossing on Queen’s Road Central');
 import {profiles,bufferScale,chooseQuality,adaptiveScale,graphics,presentation} from './quality.js';
 import {makeRelief} from './photo.js';
-assert.equal(allViews.length,16);
+assert.equal(allViews.length,19);
+assert.equal(new Set(allViews.map(v=>v[0])).size,allViews.length);
+for(const z of [55.693,60.5,65.307])for(let x=2.16;x<=3.88;x+=.08)assert(free(x,z),'pedder arch '+[x,z]);
+for(let z=55.693;z<65.307;z+=.07){
+  for(const x of [1.735,1.958,2.176])assert(free(x,z),'pedder arcade '+[x,z]);
+}
+eye.set(4.655,1.782,55.693);
+for(let j=0;j<27;j++)move(-.1,0);
+for(let j=0;j<96;j++)move(0,.1);
+for(let j=0;j<27;j++)move(.1,0);
+assert(Math.hypot(eye.x-4.655,eye.z-65.293)<.001,'walk under three arches and rejoin pavement');
+eye.set(36.955,1.65,15.307);
 for(const [name,x,z] of allViews)assert(free(x,z),'blocked '+name);
+console.log('PASS all',allViews.length,'stops and',checked.size,'finite instanced geometries');
 for(let z=-61;z>=-137;z-=.1)assert(free(12.48,z),'pier '+z);
 for(const [x,z] of [[6,-90],[13,-138],[4,-77],[18.864,-77.8],[8.651,-78.6],[17.349,-78.6],[6.24,-75.645],[15.35,-72.092],[2.01,-8.40],[-8.4,2.01],[.24,-8],[-9,.27]])assert(!free(x,z),'boundary '+[x,z]);
 for(let d=-3.3;d>=-40;d-=.1){
