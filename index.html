@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="zh-HK">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Hin AI 工具與應用總庫</title>
+  <style>
+    :root {
+      --bg: #f4f7fb;
+      --card: #ffffff;
+      --border: #dde5ef;
+      --text: #162231;
+      --sub: #52637a;
+      --primary: #0f766e;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: "Noto Sans TC", "Microsoft JhengHei", system-ui, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding: 28px 18px 48px;
+    }
+    .wrap { max-width: 980px; margin: 0 auto; }
+    h1 { margin: 0 0 6px; font-size: 1.65rem; }
+    .lead { margin: 0 0 24px; color: var(--sub); font-size: 0.95rem; }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      gap: 16px;
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      box-shadow: 0 4px 16px rgba(15, 23, 42, 0.05);
+    }
+    .card h2 { margin: 0; font-size: 1.12rem; }
+    .card p { margin: 0; font-size: 0.9rem; color: var(--sub); line-height: 1.55; flex: 1; }
+    .tag {
+      display: inline-block;
+      font-size: 0.75rem;
+      font-weight: 700;
+      padding: 2px 9px;
+      border-radius: 999px;
+      background: #e6f6f4;
+      color: var(--primary);
+      width: fit-content;
+    }
+    .links { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
+    a.btn {
+      display: inline-flex;
+      align-items: center;
+      text-decoration: none;
+      background: var(--primary);
+      color: #fff;
+      padding: 8px 14px;
+      border-radius: 10px;
+      font-size: 0.88rem;
+      font-weight: 700;
+    }
+    a.btn.secondary {
+      background: #fff;
+      color: var(--text);
+      border: 1px solid var(--border);
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>🧰 AI 開發工具與網頁應用總庫</h1>
+    <p class="lead">所有免費零成本（HK$0／月）社區、辦公室及個人實用工具一覽，支援 GitHub Pages 即開即用。</p>
+    <div class="grid">
+      <div class="card">
+        <span class="tag">社區辦公室 · 電視看板</span>
+        <h2>📺 社區活動資訊看板</h2>
+        <p>長者友善大字體看板：顯示天文台天氣預報、附近巴士實時到站及 Google Sheet 活動海報雙 QR Code。</p>
+        <div class="links">
+          <a class="btn" href="./office-event-board/">開啟活動看板</a>
+          <a class="btn secondary" href="./office-event-board/booking/">🏢 活動室預約</a>
+        </div>
+      </div>
+
+      <div class="card">
+        <span class="tag">社區辦公室 · 活動管理後台</span>
+        <h2>🏢 活動管理及場地預約系統</h2>
+        <p>一站式管理活動室預約（防撞期）及戶外／其他場地活動：內置每月活動總覽、一鍵編輯補海報及報名連結、自動同步公眾活動看板與月度統計報表。</p>
+        <div class="links">
+          <a class="btn" href="./office-event-board/booking/">開啟活動管理系統</a>
+          <a class="btn secondary" href="./office-event-board/">📺 活動看板</a>
+        </div>
+      </div>
+
+      <div class="card">
+        <span class="tag">個人家居 · 電視台</span>
+        <h2>🌤️ 香港私人電視資訊看板</h2>
+        <p>適用 Chromecast / 客廳電視全螢幕顯示香港即時分區天氣、預報及 RTHK 即時新聞跑馬燈。</p>
+        <div class="links">
+          <a class="btn" href="./chromecast-tv-dashboard/">開啟電視看板</a>
+        </div>
+      </div>
+
+      <div class="card">
+        <span class="tag">繪畫練習 · PWA</span>
+        <h2>📐 透視與消失點練習室 (Perspective Lab)</h2>
+        <p>支援手機及電腦嘅透視畫練習 App：匯入相片、標記消失點與水平線、疊加 3D 透視方塊並匯出參考圖。</p>
+        <div class="links">
+          <a class="btn" href="./perspective-lab/web/">開啟練習室</a>
+        </div>
+      </div>
+
+      <div class="card">
+        <span class="tag">Windows 10 / 11 · 桌面小工具</span>
+        <h2>🚌 香港巴士站實時桌面小工具</h2>
+        <p>免安裝 Windows 原生 WPF 浮動小工具：支援搜尋全港任何九巴／龍運車站，自動顯示該站所有巴士路線實時到站時間，支援收藏多站、置頂及開機自啟。</p>
+        <div class="links">
+          <a class="btn secondary" href="./tsing-fat-bus-widget/使用說明.txt">查看使用說明</a>
+        </div>
+      </div>
+
+      <div class="card">
+        <span class="tag">Windows 10 / 11 · 電視看板播放器</span>
+        <h2>🖥️ 辦公室電視看板專用播放器</h2>
+        <p>免安裝 Windows 綠色版：以獨立隔離視窗鎖定第 2 個 Mon 全螢幕置頂播放活動看板，內置強制防熄 Mon 及主 Mon 實時縮圖監控。</p>
+        <div class="links">
+          <a class="btn secondary" href="./tsing-fat-tv-player/使用說明.txt">查看使用說明</a>
+        </div>
+      </div>
+
+      <div class="card">
+        <span class="tag">社區辦公室 · 即影即有工作站</span>
+        <h2>📸 Office Photo Booth（手機拍攝及列印版）</h2>
+        <p>辦公室活動即影即有工作站：支援相機資料夾監察、同事手機掃碼拍攝（簡易 PIN／實時疊框）、單張／多格／證件相排版、4R 相紙直接送印及耗材餘量提示。</p>
+        <div class="links">
+          <a class="btn" href="./office-photo-booth/office-photo-booth-mobile-print-win-x64.zip">下載 Windows x64 ZIP</a>
+          <a class="btn secondary" href="https://github.com/Melgo24/hin-ai-apps/blob/main/office-photo-booth/docs/%E6%89%8B%E6%A9%9F%E6%8B%8D%E6%94%9D%E6%93%8D%E4%BD%9C%E5%8D%A1.md">📱 手機拍攝操作卡</a>
+        </div>
+      </div>
+
+      <div class="card">
+        <span class="tag">社區辦公室 · Google Colab</span>
+        <h2>📋 社區街坊招聘廣告工具（三板原頁版）</h2>
+        <p>自動搜尋 CTgoodjobs、Moovup、JobsDB 及匯入已儲存網頁，按三板地區及家庭入息上限初篩，輸出原頁合併 PDF、列印導覽頁及跨期搣走 Excel 總表。</p>
+        <div class="links">
+          <a class="btn" href="https://colab.research.google.com/github/Melgo24/hin-ai-apps/blob/main/community-job-board/%E7%A4%BE%E5%8D%80%E8%A1%97%E5%9D%8A%E6%8B%9B%E8%81%98%E5%BB%A3%E5%91%8A%E5%B7%A5%E5%85%B7_Colab%E7%89%88.ipynb">在 Google Colab 開啟</a>
+          <a class="btn secondary" href="https://github.com/Melgo24/hin-ai-apps/blob/main/community-job-board/PROJECT.md">📖 使用說明</a>
+        </div>
+      </div>
+
+      <div class="card">
+        <span class="tag">香港歷史 · 3D 街景</span>
+        <h2>重返香港 1930 年代｜中環畢打街</h2>
+        <p>由第三代郵政總局出發，沿畢打街行到皇后大道中。可從鳥瞰圖揀地標，亦可拖動分界線，比較歷史照片同 3D 復原模型。</p>
+        <div class="links">
+          <a class="btn" href="./central-1930/">進入街景</a>
+          <a class="btn secondary" href="./central-1930/?view=photo">原相對照</a>
+        </div>
+      </div>
+    </div>
+  </div>
+</body>
+</html>

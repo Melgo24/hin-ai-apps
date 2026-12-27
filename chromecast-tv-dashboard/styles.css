@@ -1,0 +1,1238 @@
+:root {
+  --bg-base: #070b14;
+  --bg-grad-1: #0d1b36;
+  --bg-grad-2: #12182b;
+  --orb-1: rgba(56, 139, 253, 0.34);
+  --orb-2: rgba(99, 102, 241, 0.24);
+  --orb-3: rgba(14, 165, 233, 0.2);
+
+  --glass-bg: rgba(255, 255, 255, 0.068);
+  --glass-bg-strong: rgba(255, 255, 255, 0.105);
+  --glass-border: rgba(255, 255, 255, 0.13);
+  --glass-highlight: rgba(255, 255, 255, 0.22);
+
+  --text-primary: rgba(255, 255, 255, 0.96);
+  --text-secondary: rgba(226, 234, 248, 0.72);
+  --text-muted: rgba(203, 213, 225, 0.52);
+
+  --accent: #60a5fa;
+  --accent-soft: rgba(96, 165, 250, 0.22);
+  --warn-bg: rgba(245, 158, 11, 0.22);
+  --warn-border: rgba(251, 191, 36, 0.55);
+  --warn-text: #fde68a;
+
+  --radius-xl: 26px;
+  --radius-lg: 18px;
+  --radius-md: 14px;
+  --ticker-duration: 65s;
+}
+
+/* 隨天氣／日夜自動切換嘅深色 Apple TV 環境色調 */
+body.theme-sunny {
+  --bg-base: #081326;
+  --bg-grad-1: #102a52;
+  --bg-grad-2: #0c1f3d;
+  --orb-1: rgba(56, 189, 248, 0.34);
+  --orb-2: rgba(251, 191, 36, 0.18);
+  --orb-3: rgba(59, 130, 246, 0.26);
+  --accent: #7dd3fc;
+}
+
+body.theme-cloudy {
+  --bg-base: #0a0f1c;
+  --bg-grad-1: #1a2438;
+  --bg-grad-2: #111827;
+  --orb-1: rgba(148, 163, 184, 0.24);
+  --orb-2: rgba(96, 165, 250, 0.22);
+  --orb-3: rgba(99, 102, 241, 0.16);
+  --accent: #93c5fd;
+}
+
+body.theme-rain {
+  --bg-base: #060c17;
+  --bg-grad-1: #0f2136;
+  --bg-grad-2: #0c1729;
+  --orb-1: rgba(14, 165, 233, 0.3);
+  --orb-2: rgba(45, 212, 191, 0.18);
+  --orb-3: rgba(59, 130, 246, 0.22);
+  --accent: #38bdf8;
+}
+
+body.theme-night {
+  --bg-base: #050811;
+  --bg-grad-1: #111730;
+  --bg-grad-2: #0b1122;
+  --orb-1: rgba(99, 102, 241, 0.3);
+  --orb-2: rgba(56, 189, 248, 0.22);
+  --orb-3: rgba(168, 85, 247, 0.18);
+  --accent: #818cf8;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html, body {
+  width: 100%;
+  min-height: 100%;
+  overflow-x: hidden;
+  overflow-y: auto;
+  background: var(--bg-base);
+  color: var(--text-primary);
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "PingFang HK", "Noto Sans TC", "Microsoft JhengHei", "Segoe UI", sans-serif;
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+}
+
+/* 動態深色玻璃環境背景 */
+.ambient-bg {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  background: radial-gradient(120% 110% at 15% 10%, var(--bg-grad-1) 0%, var(--bg-grad-2) 52%, var(--bg-base) 100%);
+  transition: background 1.4s ease;
+  overflow: hidden;
+}
+
+.orb {
+  position: absolute;
+  border-radius: 50%;
+  filter: blur(110px);
+  opacity: 0.9;
+  will-change: transform;
+}
+
+.orb-1 {
+  width: 52vw;
+  height: 52vw;
+  top: -18vw;
+  left: -10vw;
+  background: var(--orb-1);
+  animation: drift1 28s ease-in-out infinite alternate;
+}
+
+.orb-2 {
+  width: 44vw;
+  height: 44vw;
+  bottom: -16vw;
+  right: -8vw;
+  background: var(--orb-2);
+  animation: drift2 34s ease-in-out infinite alternate;
+}
+
+.orb-3 {
+  width: 34vw;
+  height: 34vw;
+  top: 30vh;
+  left: 38vw;
+  background: var(--orb-3);
+  animation: drift3 24s ease-in-out infinite alternate;
+}
+
+@keyframes drift1 {
+  from { transform: translate(0, 0) scale(1); }
+  to { transform: translate(6vw, 4vh) scale(1.08); }
+}
+
+@keyframes drift2 {
+  from { transform: translate(0, 0) scale(1); }
+  to { transform: translate(-5vw, -5vh) scale(1.1); }
+}
+
+@keyframes drift3 {
+  from { transform: translate(0, 0) scale(0.96); }
+  to { transform: translate(-4vw, 6vh) scale(1.06); }
+}
+
+.noise-overlay {
+  position: absolute;
+  inset: 0;
+  background-image: radial-gradient(rgba(255, 255, 255, 0.03) 1px, transparent 0);
+  background-size: 24px 24px;
+  opacity: 0.45;
+}
+
+/* 電視安全邊距容器 */
+.tv-shell {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  max-width: 100vw;
+  min-height: 100vh;
+  overflow-x: hidden;
+  padding: 2.2vh 2.6vw 2vh;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  gap: 1.6vh;
+}
+
+.tv-shell > *,
+.main-grid > *,
+.weather-column > *,
+.news-column > * {
+  min-width: 0;
+  min-height: 0;
+  max-width: 100%;
+}
+
+/* 磨砂玻璃卡片共用樣式 */
+.glass-card {
+  background: var(--glass-bg);
+  backdrop-filter: blur(28px) saturate(145%);
+  -webkit-backdrop-filter: blur(28px) saturate(145%);
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-xl);
+  box-shadow:
+    0 20px 50px rgba(0, 0, 0, 0.34),
+    inset 0 1px 0 rgba(255, 255, 255, 0.14);
+}
+
+/* 頂部列 */
+.top-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  padding: 0 4px;
+}
+
+.date-main {
+  font-size: clamp(20px, 1.85vw, 34px);
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--text-primary);
+}
+
+.status-pills {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 8px;
+}
+
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 14px;
+  border-radius: 999px;
+  font-size: clamp(12px, 0.95vw, 17px);
+  font-weight: 500;
+  letter-spacing: 0.02em;
+}
+
+.pill-subtle {
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  color: var(--text-secondary);
+}
+
+.pill-live {
+  background: rgba(16, 185, 129, 0.14);
+  border: 1px solid rgba(52, 211, 153, 0.35);
+  color: #a7f3d0;
+}
+
+.pill-warning {
+  background: var(--warn-bg);
+  border: 1px solid var(--warn-border);
+  color: var(--warn-text);
+  font-weight: 600;
+}
+
+.hidden {
+  display: none !important;
+}
+
+.live-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #34d399;
+  box-shadow: 0 0 10px #34d399;
+  animation: pulseDot 2s ease-in-out infinite;
+}
+
+@keyframes pulseDot {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.45; transform: scale(0.85); }
+}
+
+.top-right {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.clock-block {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  margin-right: 6px;
+  font-variant-numeric: tabular-nums;
+}
+
+.clock-hm {
+  font-size: clamp(36px, 3.6vw, 68px);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1;
+}
+
+.clock-sec {
+  font-size: clamp(16px, 1.35vw, 24px);
+  font-weight: 500;
+  color: var(--text-muted);
+}
+
+.icon-btn {
+  width: clamp(38px, 2.7vw, 48px);
+  height: clamp(38px, 2.7vw, 48px);
+  border-radius: 14px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.07);
+  color: var(--text-secondary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.icon-btn svg {
+  width: 52%;
+  height: 52%;
+}
+
+.icon-btn:hover,
+.icon-btn:focus-visible {
+  background: rgba(255, 255, 255, 0.18);
+  border-color: var(--accent);
+  color: #fff;
+  outline: none;
+  transform: scale(1.05);
+}
+
+/* 主雙欄網格 */
+.main-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 44fr) minmax(0, 56fr);
+  gap: 1.8vw;
+  min-height: 0;
+  width: 100%;
+  overflow: hidden;
+}
+
+/* 左欄：天氣 */
+.weather-column {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1.15fr) minmax(0, 1fr);
+  gap: 1.6vh;
+  min-height: 0;
+}
+
+.weather-hero {
+  padding: clamp(20px, 2.1vw, 34px);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 1.6vh;
+  min-height: 0;
+}
+
+.weather-hero-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.weather-main-left {
+  display: flex;
+  align-items: center;
+  gap: clamp(14px, 1.4vw, 26px);
+}
+
+.weather-hero-icon {
+  width: clamp(72px, 6.8vw, 126px);
+  height: clamp(72px, 6.8vw, 126px);
+  flex-shrink: 0;
+  filter: drop-shadow(0 12px 24px rgba(0, 0, 0, 0.35));
+}
+
+.weather-hero-icon svg {
+  width: 100%;
+  height: 100%;
+}
+
+.temp-row {
+  display: flex;
+  align-items: flex-start;
+  line-height: 0.94;
+}
+
+.temp-value {
+  font-size: clamp(56px, 5.8vw, 108px);
+  font-weight: 700;
+  letter-spacing: -0.04em;
+  font-variant-numeric: tabular-nums;
+}
+
+.temp-unit {
+  font-size: clamp(20px, 1.8vw, 34px);
+  font-weight: 500;
+  color: var(--text-secondary);
+  margin-top: 8px;
+  margin-left: 4px;
+}
+
+.weather-desc {
+  margin-top: 10px;
+  font-size: clamp(16px, 1.3vw, 24px);
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+
+.weather-meta-right {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 31%;
+}
+
+.meta-chip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 9px 14px;
+  border-radius: var(--radius-md);
+  background: rgba(255, 255, 255, 0.065);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+}
+
+.meta-label {
+  font-size: clamp(11px, 0.85vw, 15px);
+  color: var(--text-muted);
+}
+
+.meta-val {
+  font-size: clamp(14px, 1.05vw, 19px);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-primary);
+}
+
+.weather-summary-box {
+  padding: 14px 18px;
+  border-radius: var(--radius-lg);
+  background: rgba(0, 0, 0, 0.22);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.summary-tag {
+  font-size: clamp(11px, 0.8vw, 14px);
+  font-weight: 600;
+  color: var(--accent);
+  letter-spacing: 0.06em;
+}
+
+.weather-general {
+  font-size: clamp(13px, 1vw, 18px);
+  line-height: 1.5;
+  color: var(--text-secondary);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+/* 五日預報卡 */
+.forecast-card {
+  padding: clamp(18px, 1.8vw, 28px);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 14px;
+  min-height: 0;
+}
+
+.card-header-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.card-title {
+  font-size: clamp(16px, 1.25vw, 23px);
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.card-sub {
+  font-size: clamp(11px, 0.85vw, 15px);
+  color: var(--text-muted);
+}
+
+.forecast-grid {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: clamp(8px, 0.85vw, 14px);
+  flex: 1;
+  min-height: 0;
+}
+
+.forecast-day {
+  background: rgba(255, 255, 255, 0.055);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  border-radius: var(--radius-lg);
+  padding: clamp(10px, 1vw, 16px) 8px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  text-align: center;
+}
+
+.f-week {
+  font-size: clamp(13px, 1vw, 18px);
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.f-date {
+  font-size: clamp(10px, 0.78vw, 14px);
+  color: var(--text-muted);
+  margin-top: 2px;
+}
+
+.f-icon {
+  width: clamp(34px, 3vw, 54px);
+  height: clamp(34px, 3vw, 54px);
+}
+
+.f-icon svg {
+  width: 100%;
+  height: 100%;
+}
+
+.f-psr {
+  font-size: clamp(10px, 0.76vw, 13px);
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: rgba(56, 189, 248, 0.14);
+  color: #7dd3fc;
+  font-weight: 500;
+}
+
+.f-temps {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  font-variant-numeric: tabular-nums;
+}
+
+.f-high {
+  font-size: clamp(15px, 1.18vw, 22px);
+  font-weight: 700;
+  color: #fff;
+}
+
+.f-low {
+  font-size: clamp(12px, 0.95vw, 17px);
+  font-weight: 500;
+  color: var(--text-muted);
+}
+
+/* 右欄：即時新聞面板 */
+.news-column {
+  min-height: 0;
+  display: flex;
+}
+
+.news-panel {
+  flex: 1;
+  padding: clamp(20px, 2vw, 32px);
+  display: flex;
+  flex-direction: column;
+  gap: 1.6vh;
+  min-height: 0;
+}
+
+.news-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.news-tabs {
+  display: inline-flex;
+  padding: 5px;
+  border-radius: 16px;
+  background: rgba(0, 0, 0, 0.28);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  gap: 4px;
+}
+
+.news-tab {
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  font-family: inherit;
+  font-size: clamp(14px, 1.05vw, 19px);
+  font-weight: 600;
+  padding: 8px 20px;
+  border-radius: 12px;
+  cursor: pointer;
+  transition: all 0.22s ease;
+}
+
+.news-tab:hover {
+  color: #fff;
+}
+
+.news-tab.active {
+  background: rgba(255, 255, 255, 0.16);
+  color: #fff;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.25);
+}
+
+.news-tab:focus-visible {
+  outline: 2px solid var(--accent);
+}
+
+/* 焦點頭條大卡 */
+.featured-story {
+  position: relative;
+  padding: clamp(18px, 1.7vw, 26px);
+  border-radius: var(--radius-lg);
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.11) 0%, rgba(255, 255, 255, 0.045) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  overflow: hidden;
+}
+
+.featured-story::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 16px;
+  bottom: 16px;
+  width: 4px;
+  border-radius: 4px;
+  background: var(--accent);
+  box-shadow: 0 0 14px var(--accent);
+}
+
+.featured-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.featured-pill {
+  font-size: clamp(11px, 0.82vw, 14px);
+  font-weight: 700;
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: #dbeafe;
+  letter-spacing: 0.05em;
+}
+
+.featured-time {
+  font-size: clamp(12px, 0.88vw, 15px);
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.featured-title {
+  font-size: clamp(20px, 1.75vw, 32px);
+  font-weight: 700;
+  line-height: 1.32;
+  color: #fff;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.featured-desc {
+  font-size: clamp(13px, 1.02vw, 18px);
+  line-height: 1.5;
+  color: var(--text-secondary);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.progress-track {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 3px;
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.progress-fill {
+  height: 100%;
+  width: 0%;
+  background: linear-gradient(90deg, var(--accent), #c4b5fd);
+}
+
+/* 新聞頭條列表 */
+.news-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.news-row {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 14px;
+  padding: clamp(10px, 0.95vh, 14px) 16px;
+  border-radius: var(--radius-md);
+  background: rgba(255, 255, 255, 0.035);
+  border: 1px solid transparent;
+  cursor: pointer;
+  transition: all 0.22s ease;
+}
+
+.news-row:hover {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.news-row.active {
+  background: rgba(255, 255, 255, 0.11);
+  border-color: rgba(255, 255, 255, 0.2);
+}
+
+.news-num {
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--text-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: clamp(11px, 0.85vw, 14px);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.news-row.active .news-num {
+  background: var(--accent);
+  color: #06101f;
+}
+
+.news-row-title {
+  font-size: clamp(14px, 1.14vw, 21px);
+  font-weight: 500;
+  color: var(--text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.news-row.active .news-row-title {
+  font-weight: 600;
+  color: #fff;
+}
+
+.news-row-time {
+  font-size: clamp(11px, 0.85vw, 15px);
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* 底部跑馬燈 */
+.ticker-bar {
+  border-radius: 16px;
+  padding: 8px 14px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  overflow: hidden;
+  min-height: clamp(38px, 5.2vh, 58px);
+}
+
+.ticker-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 12px;
+  border-radius: 10px;
+  background: linear-gradient(135deg, rgba(59, 130, 246, 0.35), rgba(99, 102, 241, 0.35));
+  border: 1px solid rgba(147, 197, 253, 0.35);
+  font-size: clamp(11px, 0.95vw, 17px);
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.ticker-viewport {
+  flex: 1 1 0%;
+  width: 0;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  position: relative;
+  mask-image: linear-gradient(90deg, transparent 0%, #000 3%, #000 97%, transparent 100%);
+  -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 3%, #000 97%, transparent 100%);
+}
+
+.ticker-track {
+  display: inline-flex;
+  align-items: center;
+  white-space: nowrap;
+  will-change: transform;
+  animation: marquee var(--ticker-duration) linear infinite;
+}
+
+.ticker-track:hover {
+  animation-play-state: paused;
+}
+
+@keyframes marquee {
+  0% { transform: translateX(0); }
+  100% { transform: translateX(-50%); }
+}
+
+.ticker-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-size: clamp(15px, 1.15vw, 21px);
+  font-weight: 500;
+  color: var(--text-primary);
+  margin-right: 44px;
+}
+
+.ticker-tag {
+  font-size: 0.78em;
+  font-weight: 700;
+  padding: 2px 9px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.14);
+  color: #e0f2fe;
+}
+
+.ticker-tag.is-custom {
+  background: rgba(251, 191, 36, 0.22);
+  color: #fde68a;
+}
+
+.ticker-sep {
+  color: rgba(255, 255, 255, 0.25);
+  margin-right: 44px;
+}
+
+/* 設定彈窗 */
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  background: rgba(3, 6, 14, 0.72);
+  backdrop-filter: blur(12px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+}
+
+.modal-card {
+  width: min(680px, 92vw);
+  padding: 26px 28px;
+  background: rgba(15, 23, 42, 0.92);
+  border-color: rgba(255, 255, 255, 0.18);
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.modal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.modal-header h2 {
+  font-size: 22px;
+  font-weight: 700;
+}
+
+.modal-body {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.field-group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.field-label {
+  font-size: 14px;
+  color: var(--text-secondary);
+  font-weight: 500;
+}
+
+.field-input {
+  width: 100%;
+  padding: 11px 14px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.08);
+  color: #fff;
+  font-family: inherit;
+  font-size: 15px;
+  outline: none;
+}
+
+.field-input option {
+  background: #0f172a;
+  color: #fff;
+}
+
+.field-input:focus {
+  border-color: var(--accent);
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.field-textarea {
+  resize: vertical;
+  line-height: 1.5;
+}
+
+.field-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+  align-items: end;
+}
+
+.checkbox-group {
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
+  padding-bottom: 10px;
+  cursor: pointer;
+}
+
+.checkbox-group input {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--accent);
+}
+
+.modal-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: 8px;
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.modal-hint {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.modal-actions {
+  display: flex;
+  gap: 10px;
+}
+
+.btn-primary,
+.btn-secondary {
+  padding: 10px 18px;
+  border-radius: 12px;
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  border: none;
+}
+
+.btn-primary {
+  background: var(--accent);
+  color: #061124;
+}
+
+.btn-secondary {
+  background: rgba(255, 255, 255, 0.1);
+  color: var(--text-primary);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+}
+
+/* 針對 Android TV / Chromecast 預設 960x540 (2x 縮放) 視窗優化，確保一屏完整顯示 */
+@media (max-height: 680px), (max-width: 1120px) {
+  .tv-shell {
+    padding: 12px 18px 10px;
+    gap: 10px;
+  }
+
+  .glass-card {
+    border-radius: 16px;
+  }
+
+  .date-main {
+    font-size: 16px;
+  }
+
+  .status-pills {
+    margin-top: 4px;
+    gap: 6px;
+  }
+
+  .pill {
+    padding: 3px 10px;
+    font-size: 11px;
+  }
+
+  .clock-hm {
+    font-size: 34px;
+  }
+
+  .clock-sec {
+    font-size: 14px;
+  }
+
+  .icon-btn {
+    width: 32px;
+    height: 32px;
+    border-radius: 10px;
+  }
+
+  .main-grid {
+    gap: 12px;
+  }
+
+  .weather-column {
+    gap: 10px;
+    grid-template-rows: minmax(0, 1.12fr) minmax(0, 1fr);
+  }
+
+  .weather-hero {
+    padding: 14px 16px;
+    gap: 8px;
+  }
+
+  .weather-hero-icon {
+    width: 56px;
+    height: 56px;
+  }
+
+  .temp-value {
+    font-size: 46px;
+  }
+
+  .temp-unit {
+    font-size: 17px;
+    margin-top: 5px;
+  }
+
+  .weather-desc {
+    margin-top: 4px;
+    font-size: 13px;
+  }
+
+  .weather-meta-right {
+    gap: 5px;
+    min-width: 36%;
+  }
+
+  .meta-chip {
+    padding: 4px 10px;
+    border-radius: 9px;
+  }
+
+  .meta-label {
+    font-size: 10px;
+  }
+
+  .meta-val {
+    font-size: 12px;
+  }
+
+  .weather-summary-box {
+    padding: 8px 12px;
+    border-radius: 11px;
+    gap: 3px;
+  }
+
+  .summary-tag {
+    font-size: 10px;
+  }
+
+  .weather-general {
+    font-size: 11px;
+    line-height: 1.38;
+    -webkit-line-clamp: 2;
+  }
+
+  .forecast-card {
+    padding: 12px 14px;
+    gap: 8px;
+  }
+
+  .card-title {
+    font-size: 14px;
+  }
+
+  .card-sub {
+    font-size: 10px;
+  }
+
+  .forecast-grid {
+    gap: 6px;
+  }
+
+  .forecast-day {
+    padding: 7px 4px;
+    border-radius: 12px;
+  }
+
+  .f-week {
+    font-size: 12px;
+  }
+
+  .f-date {
+    font-size: 10px;
+  }
+
+  .f-icon {
+    width: 28px;
+    height: 28px;
+  }
+
+  .f-psr {
+    font-size: 9px;
+    padding: 2px 6px;
+  }
+
+  .f-high {
+    font-size: 13px;
+  }
+
+  .f-low {
+    font-size: 11px;
+  }
+
+  .news-panel {
+    padding: 14px 16px;
+    gap: 9px;
+  }
+
+  .news-tabs {
+    padding: 3px;
+    border-radius: 11px;
+  }
+
+  .news-tab {
+    font-size: 12px;
+    padding: 5px 12px;
+    border-radius: 8px;
+  }
+
+  .featured-story {
+    padding: 11px 14px;
+    border-radius: 12px;
+    gap: 5px;
+  }
+
+  .featured-pill {
+    font-size: 10px;
+    padding: 2px 8px;
+  }
+
+  .featured-time {
+    font-size: 10px;
+  }
+
+  .featured-title {
+    font-size: 16px;
+    line-height: 1.28;
+  }
+
+  .featured-desc {
+    font-size: 11.5px;
+    line-height: 1.38;
+    -webkit-line-clamp: 2;
+  }
+
+  .news-list {
+    gap: 5px;
+  }
+
+  .news-row {
+    padding: 6px 10px;
+    gap: 9px;
+    border-radius: 10px;
+  }
+
+  .news-num {
+    width: 20px;
+    height: 20px;
+    font-size: 10px;
+    border-radius: 6px;
+  }
+
+  .news-row-title {
+    font-size: 12.5px;
+  }
+
+  .news-row-time {
+    font-size: 10px;
+  }
+
+  .ticker-bar {
+    min-height: 36px;
+    padding: 6px 10px;
+    border-radius: 12px;
+    gap: 10px;
+  }
+
+  .ticker-badge {
+    font-size: 11px;
+    padding: 4px 10px;
+  }
+
+  .ticker-item {
+    font-size: 13px;
+    margin-right: 28px;
+  }
+
+  .ticker-sep {
+    margin-right: 28px;
+  }
+}

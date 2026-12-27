@@ -1,0 +1,27 @@
+<!doctype html><html lang="zh-HK"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>簡易拍攝</title><link rel="stylesheet" href="/shoot.css"><script type="module" src="/shoot.js"></script></head>
+<body><main><h1 id="title">同事手機拍攝</h1>
+<form id="login"><label>活動 PIN<input id="pin" type="password" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" required></label><button>進入拍攝</button></form>
+<section id="camera" hidden><label>所屬單位<input id="unit" maxlength="60" placeholder="可於預覽時補填"></label><div class="row"><label class="pick">影相<input id="native" type="file" capture="environment" accept="image/*"></label><label class="pick">揀相<input id="album" type="file" accept="image/*,.heic,.heif"></label></div>
+<div id="view" hidden><img id="preview" alt="待傳送相片"><img id="overlay" alt="活動相框" hidden></div>
+<button id="send" disabled>確認傳送</button></section><p id="message" role="status" aria-live="polite"></p><section hidden id="order">
+<h2 id="receipt"></h2>
+<fieldset id="order-options">
+<label>今張相所屬單位<input id="order-unit" maxlength="60"></label>
+<label>4R 排版<select id="layout"><option value="">單張 · 自動套用活動相框</option></select></label>
+<label>相紙方向<select id="paper"><option value="landscape">橫向</option><option value="portrait">直向</option></select></label>
+<small>多格為同相無框。證件相實際尺寸請先試印。</small>
+<details><summary>微調裁切</summary>
+<label>縮放<input id="mag" type="range" min="1" max="4" step="0.05" value="1"></label>
+<label>左右位置<input id="left" type="range" min="0" max="100" value="50"></label>
+<label>上下位置<input id="top" type="range" min="0" max="100" value="50"></label></details>
+<button id="update">儲存單位及更新預覽</button>
+</fieldset>
+<img id="proof" hidden alt="最終列印成品">
+<label>4R 相紙張數<select id="copies"><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option></select></label>
+<button id="order-print" disabled>列印</button>
+<p id="progress" role="status"></p>
+<button id="next">完成，影下一張</button>
+</section>
+</main></body></html>

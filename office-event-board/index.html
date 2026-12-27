@@ -1,0 +1,285 @@
+<!DOCTYPE html>
+<html lang="zh-HK" data-scale="large">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="robots" content="noindex, nofollow" />
+  <meta name="referrer" content="no-referrer" />
+  <title>活動資訊看板 | Event Board</title>
+  <link rel="stylesheet" href="styles.css?v=12" />
+  <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
+</head>
+<body>
+  <div class="soft-bg" aria-hidden="true"></div>
+
+  <!-- 密碼保護畫面（已設定 API 連線但未解鎖時顯示；絕不洩漏真實地點、狀態或活動資料） -->
+  <div id="board-pin-gate" class="board-pin-gate hidden" role="dialog" aria-modal="true" aria-labelledby="board-pin-title">
+    <div class="board-pin-card surface-card">
+      <div class="board-pin-icon" aria-hidden="true">🔒</div>
+      <h1 id="board-pin-title">發發發・活動資訊看板</h1>
+      <p id="board-pin-desc" class="board-pin-desc">此活動看板已啟用存取碼保護。請輸入密碼以讀取即時狀態、社區活動及巴士資料。</p>
+      <form id="board-pin-form" class="board-pin-form">
+        <input id="board-pin-input" class="field-input" type="password" autocomplete="off" placeholder="請輸入存取碼 (PIN)" required />
+        <label class="checkbox-group board-pin-remember-row">
+          <input id="board-pin-remember" type="checkbox" />
+          <span id="board-pin-remember-text">📺 記住此裝置密碼（辦公室電視專用，重開免再輸入）</span>
+        </label>
+        <div id="board-pin-error" class="board-pin-error hidden"></div>
+        <button id="btn-board-unlock" class="btn-primary board-pin-submit" type="submit">🔓 解鎖開啟活動看板</button>
+      </form>
+      <div class="board-pin-foot">
+        <button id="btn-board-disconnect" class="btn-link-subtle" type="button">🔄 斷開連線並切換回示範模式</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="board-shell" class="board-shell">
+    <!-- 頂部兩層資訊列：上層（標題 ｜ 大字時鐘與工具掣）＋ 下層（中心大字即時狀態欄） -->
+    <header class="top-bar surface-card">
+      <div class="top-bar-main">
+        <!-- 1. 左：標題＋同步狀態 -->
+        <div class="brand-heading">
+          <span class="brand-emblem" aria-hidden="true">🏡</span>
+          <div class="brand-text-wrap">
+            <h1 id="board-title" class="brand-title">社區資訊看板（示範版）</h1>
+            <span id="data-mode-pill" class="status-pill is-demo">
+              <span class="status-dot"></span>
+              <span id="data-mode-text">示範模式（按 ⚙️ 連結後台或試算表）</span>
+            </span>
+          </div>
+        </div>
+
+        <!-- 2. 右：大字時鐘日期＋工具掣 -->
+        <div class="clock-actions-wrap">
+          <div class="clock-box">
+            <div id="clock-time" class="clock-time">--:--</div>
+            <div id="clock-date" class="clock-date">----年--月--日</div>
+          </div>
+          <div class="quick-actions">
+            <button id="btn-lang-toggle" class="lang-toggle-btn" type="button" title="切換顯示語言：雙語 / 純中文 / English (L)" aria-label="切換顯示語言">🌐 雙語</button>
+            <button id="btn-lock-board" class="icon-btn hidden" title="鎖定活動看板" aria-label="鎖定活動看板">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
+                <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+              </svg>
+            </button>
+            <button id="btn-refresh" class="icon-btn" title="立即重新同步 (R)" aria-label="立即重新同步">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="23 4 23 10 17 10"></polyline>
+                <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path>
+              </svg>
+            </button>
+            <button id="btn-fullscreen" class="icon-btn" title="切換全螢幕 (F)" aria-label="切換全螢幕">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/>
+              </svg>
+            </button>
+            <button id="btn-settings" class="icon-btn" title="看板與連線設定 (S)" aria-label="開啟設定">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="12" cy="12" r="3"></circle>
+                <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+              </svg>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 下層：中心大字即時狀態欄（例如：會議進行中… 留空時自動隱藏） -->
+      <section id="live-status-banner" class="live-status-banner is-busy hidden" aria-label="中心即時狀態">
+        <span id="live-status-badge" class="live-status-badge">📢 辦事處即時狀態</span>
+        <div id="live-status-text" class="live-status-text">會議進行中，如有查詢請稍候</div>
+        <span id="live-status-time" class="live-status-time"></span>
+      </section>
+    </header>
+
+    <!-- 主雙欄舞台：左 34%（上：實時巴士總站 ｜ 下：即時天氣＋九日預報）｜ 右 66%（即將舉行活動＋加大雙 QR Code） -->
+    <main class="main-grid">
+      <!-- 左欄：實時巴士（上）＋ 天氣與九日預報（下） -->
+      <div class="left-col">
+        <section id="bus-panel" class="surface-card bus-panel" aria-label="實時巴士到站時間">
+          <div class="panel-header">
+            <div class="panel-title-wrap">
+              <h2 id="bus-heading" class="panel-heading">🚌 實時巴士到站</h2>
+            </div>
+            <span id="bus-updated-at" class="bus-updated">實時更新中…</span>
+          </div>
+
+          <div class="bus-groups-wrap">
+            <div class="bus-group bus-group-main">
+              <div class="bus-group-label is-terminus">
+                <span id="bus-station-name">🏠 示範巴士總站</span>
+                <span id="bus-station-sub" class="bus-group-sub">實時班次預報</span>
+              </div>
+              <div id="bus-terminus-rows" class="bus-rows bus-rows-spacious">
+                <div class="bus-loading">正在讀取實時班次…</div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 左欄下方：依家實時天氣（屯門）＋ 未來九日天氣預報 -->
+        <section id="weather-panel" class="surface-card weather-panel" aria-label="即時天氣與九日預報">
+          <div class="weather-now-row">
+            <div class="weather-now">
+              <div id="weather-icon" class="weather-icon" aria-hidden="true"></div>
+              <div class="weather-now-meta">
+                <div class="weather-temp-row">
+                  <span id="weather-temp" class="weather-temp">--</span>
+                  <span class="weather-unit">°C</span>
+                  <span id="weather-district" class="weather-district-tag">📍 屯門</span>
+                  <span id="weather-warning" class="weather-warning hidden"></span>
+                </div>
+                <div class="weather-sub-row">
+                  <span id="weather-desc" class="weather-desc">載入天文台天氣…</span>
+                  <span class="weather-sep">·</span>
+                  <span><span id="weather-humidity-label">濕度</span> <strong id="weather-humidity">--%</strong></span>
+                </div>
+              </div>
+            </div>
+            <span id="forecast-bar-tag" class="forecast-bar-tag">🌤️ 九日預報</span>
+          </div>
+
+          <div id="weather-forecast-strip" class="weather-forecast-strip">
+            <div class="fc-day"><span class="fc-label">明日</span><span class="fc-temp">--°</span></div>
+          </div>
+        </section>
+      </div>
+
+      <!-- 右欄：一行一張海報＋特大闊間隔雙 QR Code（維持結構不變，加大字體與 QR Code） -->
+      <section class="surface-card events-panel" aria-label="即將舉行活動列表">
+        <div class="panel-header">
+          <div class="panel-title-wrap">
+            <h2 id="events-heading" class="panel-heading">📋 即將舉行活動</h2>
+            <span id="list-count-badge" class="soft-pill soft-pill-teal">共 0 項</span>
+          </div>
+          <div class="events-pager">
+            <span id="qr-guide-hint" class="qr-guide-hint">📱 手機相機對準單個 QR Code 即可睇海報或報名</span>
+            <button id="btn-prev-page" class="nav-btn" aria-label="上一頁">‹</button>
+            <span id="list-page-text" class="pager-text">第 1 / 1 頁</span>
+            <button id="btn-next-page" class="nav-btn" aria-label="下一頁">›</button>
+          </div>
+        </div>
+
+        <div id="events-list" class="events-list">
+          <!-- JS 動態生成逐行活動卡（每行寬敞排版＋超闊間隔海報QR與報名QR） -->
+        </div>
+
+        <div class="events-footer">
+          <div id="page-dots" class="page-dots"></div>
+          <div class="progress-track">
+            <div id="rotate-progress" class="progress-fill"></div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- 可選超薄公告跑馬燈（設定留空時自動隱藏） -->
+    <footer id="ticker-bar" class="surface-card ticker-bar">
+      <div class="ticker-badge">
+        <span class="status-dot"></span>
+        <span id="ticker-badge-text">中心消息</span>
+      </div>
+      <div class="ticker-viewport">
+        <div id="ticker-track" class="ticker-track">
+          <span class="ticker-item">正在載入中心最新消息…</span>
+        </div>
+      </div>
+    </footer>
+  </div>
+
+  <!-- 設定視窗 -->
+  <div id="settings-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="settings-title">
+    <div class="modal-card surface-card">
+      <div class="modal-header">
+        <h2 id="settings-title">⚙️ 看板連線、大小與更新設定</h2>
+        <button id="btn-close-settings" class="icon-btn" aria-label="關閉">✕</button>
+      </div>
+
+      <div class="modal-body">
+        <label class="field-group">
+          <span class="field-label">Google Apps Script 後台連線網址（推薦・需密碼驗證並自動同步即時狀態與活動）</span>
+          <input id="input-api-url" class="field-input" type="url" placeholder="貼上 https://script.google.com/macros/s/.../exec （留空使用示範模式）" />
+          <span class="field-help">🔒 連接後看板將受密碼保護，並每 20 秒自動同步職員後台更新之活動與即時狀態。</span>
+        </label>
+
+        <label class="field-group">
+          <span class="field-label">備援：Google Sheet 公開 CSV 連結（僅限無 API 網址時使用）</span>
+          <input id="input-sheet-url" class="field-input" type="url" placeholder="貼上 https://docs.google.com/spreadsheets/d/... （選填）" />
+        </label>
+
+        <div class="field-row">
+          <label class="field-group">
+            <span class="field-label">字體與 QR Code 顯示大小</span>
+            <select id="input-display-scale" class="field-input">
+              <option value="normal">標準大小（資訊較緊湊）</option>
+              <option value="large">加大（推薦預設・字體與 QR 更清晰）</option>
+              <option value="xlarge">特大（遠距電視／長者特大清晰）</option>
+            </select>
+          </label>
+          <label class="field-group">
+            <span class="field-label">每頁顯示活動行數</span>
+            <select id="input-per-page" class="field-input">
+              <option value="3">每頁 3 行（推薦・長者字體同 QR 最大最易掃）</option>
+              <option value="4">每頁 4 行（活動較多時適用）</option>
+            </select>
+          </label>
+        </div>
+
+        <div class="field-row">
+          <label class="field-group">
+            <span class="field-label">自動換頁秒數（預設 20 秒）</span>
+            <input id="input-rotate-sec" class="field-input" type="number" min="5" max="60" step="1" />
+          </label>
+          <label class="field-group">
+            <span class="field-label">天文台分區氣溫</span>
+            <input id="input-weather-district" class="field-input" type="text" placeholder="屯門" />
+          </label>
+        </div>
+
+        <div class="field-row">
+          <label class="field-group">
+            <span class="field-label">看板標題（示範／CSV 模式使用；API 模式由試算表控制）</span>
+            <input id="input-board-title" class="field-input" type="text" placeholder="社區資訊看板（示範版）" />
+          </label>
+          <label class="field-group">
+            <span class="field-label">示範模式即時狀態文字（API 模式請於預約後台「📢 看板狀態」設定）</span>
+            <input id="input-demo-status" class="field-input" type="text" placeholder="例如：會議進行中，如有查詢請稍候" />
+          </label>
+        </div>
+
+        <div class="checkbox-stack">
+          <label class="checkbox-group">
+            <input id="input-autorotate" type="checkbox" checked />
+            <span>🔄 多頁活動時自動平滑輪播換頁</span>
+          </label>
+          <label class="checkbox-group">
+            <input id="input-show-past" type="checkbox" />
+            <span>🗂️ 右欄一併顯示已結束活動（預設只顯示今日及即將舉行）</span>
+          </label>
+        </div>
+
+        <label class="field-group">
+          <span class="field-label">底部中心消息跑馬燈（每行一條；全部清空可自動隱藏底部列）</span>
+          <textarea id="input-announcements" class="field-input field-textarea" rows="3"></textarea>
+        </label>
+
+        <div class="template-row">
+          <button id="btn-download-template" class="btn-outline" type="button">⬇️ 下載新版 Google Sheet 範本 CSV（支援一張海報多時段）</button>
+        </div>
+      </div>
+
+      <div class="modal-footer">
+        <span class="modal-hint">快捷鍵：←/→ 換頁 · R 同步 · S 設定 · F 全螢幕</span>
+        <div class="modal-actions">
+          <button id="btn-reset-settings" class="btn-secondary" type="button">還原預設</button>
+          <button id="btn-save-settings" class="btn-primary" type="button">儲存並即時更新</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="config.js?v=12"></script>
+  <script src="logic.js?v=12"></script>
+  <script src="app.js?v=12"></script>
+</body>
+</html>

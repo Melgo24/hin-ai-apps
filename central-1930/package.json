@@ -1,0 +1,18 @@
+{
+  "name": "central-1936",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "esbuild": "0.25.5",
+    "three": "0.170.0"
+  },
+  "scripts": {
+    "build": "esbuild main.js --bundle --minify --outfile=dist/app.js --legal-comments=inline && node -e \"require('node:fs').copyFileSync('node_modules/three/LICENSE','dist/three-LICENSE.txt')\"",
+    "test": "node verify.mjs",
+    "test:browser": "node browser-test.mjs",
+    "test:tour": "node browser-test.mjs --tour"
+  },
+  "devDependencies": {
+    "playwright-core": "1.61.0"
+  }
+}
