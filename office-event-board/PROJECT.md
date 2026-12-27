@@ -37,11 +37,13 @@ office-event-board/
 ├── portal.html         # 辦公室專屬系統入口頁（僅含「活動看板」與「活動管理系統」）
 ├── styles.css          # 長者友善高對比明亮風電視排版與響應式樣式（含 1080p / Chromecast 調適）
 ├── config.js           # 預設看板標題、輪播間隔、天文台分區與已驗證巴士站位 ID 設定
+├── hk-holidays.js      # 香港政府 1823 官方公眾假期 UMD 資料庫（2025–2027，中英對照）
 ├── logic.js            # 純邏輯 UMD 模組（CSV 正規化、多場次日期解析、天氣/巴士解析、QR SVG 生成）
 ├── app.js              # 畫面渲染、定時輪詢、分頁自動輪播、設定彈窗與鍵盤快捷鍵控制
 ├── 活動後台範本.csv     # 11 欄活動總表範例範本（供設定彈窗匯出參考）
 ├── tests/
-│   └── logic.test.mjs  # 11 項純邏輯單元測試（CSV/URL 解析、過期過濾、天氣、巴士、QR 邊距）
+│   ├── logic.test.mjs        # 純邏輯單元測試（CSV/URL 解析、過期過濾、天氣、巴士、QR 邊距、雙語）
+│   └── hk-holidays.test.mjs  # 3 項香港公眾假期資料與查詢測試
 └── booking/            # 職員專用活動管理及場地預約系統（詳見 booking/PROJECT.md）
 ```
 
@@ -71,10 +73,13 @@ office-event-board/
   - 本頁面為公眾／電視唯讀介面，**絕對不可加入任何職員編輯按鈕或直接暴露後台管理入口**。
   - `index.html` 與 `portal.html` 必須保留 `<meta name="referrer" content="no-referrer" />` 與 `noindex, nofollow`。
   - Google Sheet「發佈到網絡 (CSV)」時**只能發佈第 1 個公開分頁（`看板公開表`）**，切勿發佈「整份文件」或「活動室預約」。
-- **快取版本號**：更新 `styles.css`、`logic.js` 或 `app.js` 後，須同步遞增 `index.html` 中的 `?v=11` 查詢參數以避開電視瀏覽器舊快取。
+- **快取版本號**：更新 `styles.css`、`hk-holidays.js`、`logic.js` 或 `app.js` 後，須同步遞增 `index.html` 中的 `?v=14` 查詢參數以避開電視瀏覽器舊快取。
 
 ## 7. 變更日誌與待辦事項 (Changelog & Roadmap)
-- **最新更新日期**：`2026-12-14`（`v11`；`office-event-board/tests/` 共 29 / 29 項測試全部 PASS）。
+- **最新更新日期**：`2026-12-27`（`v14`；新增香港官方公眾假期模組及測試）。
+- **v14 更新摘要（2026-12-27）**：
+  - 新增共用模組 `hk-holidays.js`（內置香港特區政府 1823 憲報公佈之 2025–2027 年共 51 日中英對照香港公眾假期，零外部 API 依賴）及 3 項單元測試 `tests/hk-holidays.test.mjs`。
+  - 看板右上角時鐘日期於公眾假期當日自動顯示紅色假期標籤（支援雙語／純中文／EN 切換）；左欄九日天氣預報自動以柔和紅底標示未來公眾假期（例如 `1/1 · 元旦`）。
 - **v11 更新摘要（2026-12-14）**：
   - 看板加入密碼保護閘門（`?api=` 經 `Code.gs` `boardData` 驗證，支援獨立看板密碼及電視專用記住密碼）；解鎖後顯示內部真實看板標題及實時巴士站。
   - 公開示範模式全面假名化（移除特定地點名稱及舊 `hin-office-events.netlify.app` 假連結，改用中性假名及假巴士班次）。

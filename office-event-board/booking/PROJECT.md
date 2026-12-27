@@ -74,12 +74,18 @@ office-event-board/booking/
   2. **嚴禁將 `teamPin` 存入 `localStorage`**，僅限 `sessionStorage`。
   3. **不可更改 Google Sheet 內 `活動室預約` 與 `設定` 兩個分頁名稱**（`看板公開表` 可自由改名，程式會自動偵測 `A1 === "活動名稱"`）。
   4. **不可在 `booking/index.html` 加入指向 `../../` 的連結**，系統入口必須指往 `../portal.html` 以隔離私人工具。
-- **快取與版本同步**：修改 `booking.css`、`booking-logic.js`、`booking-app.js` 或 `Code.gs` 後，必須同步更新 `booking/index.html` 的 `?v=11` 及 `booking-app.js` 內 `handleCopyAppsScript()` 的 `./apps-script/Code.gs?v=11`。
+- **快取與版本同步**：修改 `booking.css`、`booking-logic.js`、`booking-app.js`、`../hk-holidays.js` 或 `Code.gs` 後，必須同步更新 `booking/index.html` 的 `?v=14` 及 `booking-app.js` 內 `handleCopyAppsScript()` 的 `./apps-script/Code.gs?v=...`。
 - **公式注入防護**：所有寫入 Google Sheet 及匯出 CSV 的文字必須經 `sanitizeSheetText` / `sanitizeText_` 處理開頭 `= + - @`。
 - **Apps Script 限制**：瀏覽器呼叫 Apps Script Web App 使用 `POST` + `text/plain` 避免 CORS preflight；部署時「執行身分」必須為「我」、「誰可以存取」為「所有人」（安全性由 Team PIN 與 `doGet` 鎖定把關）。
 
 ## 7. 變更日誌與待辦事項 (Changelog & Roadmap)
-- **最新更新日期**：`2026-12-14`（`v11`；18 / 18 項測試全部 PASS）。
+- **最新更新日期**：`2026-12-27`（`v14`；純前端更新，無需重新部署 `Code.gs`）。
+- **v14 更新摘要（2026-12-27）**：
+  - 接入共用 `../hk-holidays.js`（香港政府 1823 官方 2025–2027 年公眾假期）：
+    - **週曆時間表**：公眾假期顯示紅色假期條（`🔴 公眾假期 · ...`），星期日標示紅字。
+    - **月曆活動總覽**：公眾假期方格顯示防溢出 `紅日 · ...` 標籤；右欄「本月活動」頂部自動列出本月香港公眾假期，單日詳情顯示完整中英文假期橫幅。
+    - **全部活動清單**：凡活動場次日期為公眾假期，自動附上 `紅日` 標籤。
+    - **新增／編輯預約彈窗**：選擇公眾假期時於撞期檢查列顯示非阻斷溫馨提示。
 - **v11 更新摘要（2026-12-14）**：
   - 連線模式標題改為「發發發・內部活動管理及場地預約系統」；移除「系統入口」按鈕；鎖定（未入密碼）時隱藏「活動看板」，解鎖後方顯示並自動帶入 `?api=` 連線至密碼保護看板。
   - 公開／本機示範模式全面改用假名（示範活動室 A / B、職員甲 / 乙、中性佔位網址）。

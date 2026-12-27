@@ -475,11 +475,16 @@
           const dayTxt = lang === "en"
             ? (d.dayLabelEn || d.dayLabel)
             : (lang === "bi" ? `${d.dayLabel} ${d.dayLabelEn || ""}`.trim() : d.dayLabel);
+          const hkH = d.iso && window.HKHolidays ? window.HKHolidays.getHoliday(d.iso) : null;
+          const holidayHint = hkH ? (lang === "en" ? hkH.en : (hkH.shortZh || hkH.zh)) : "";
+          const titleText = hkH
+            ? `${d.weather} · ${pickText(`香港公眾假期：${hkH.zh}`, `HK Public Holiday: ${hkH.en}`)}`
+            : d.weather;
           return `
-          <div class="fc-day" title="${escapeHtml(d.weather)}">
+          <div class="fc-day ${hkH ? "is-holiday" : ""}" title="${escapeHtml(titleText)}">
             <div class="fc-day-head">
               <span class="fc-label">${escapeHtml(dayTxt)}</span>
-              ${d.dateLabel ? `<span class="fc-date">${escapeHtml(d.dateLabel)}</span>` : ""}
+              ${d.dateLabel ? `<span class="fc-date">${escapeHtml(d.dateLabel)}${hkH ? ` · ${escapeHtml(holidayHint)}` : ""}</span>` : ""}
             </div>
             <span class="fc-ico">${getWeatherSvg(d.icon)}</span>
             <span class="fc-temp">${escapeHtml(d.min)}–${escapeHtml(d.max)}°</span>
@@ -1133,7 +1138,16 @@
       month: "short"
     }).format(now);
 
-    $("clock-date").textContent = lang === "en" ? enDate : (lang === "bi" ? `${zhDate} | ${enDate}` : zhDate);
+    const baseDate = lang === "en" ? enDate : (lang === "bi" ? `${zhDate} | ${enDate}` : zhDate);
+    const todayHoliday = window.HKHolidays ? window.HKHolidays.getHoliday(getTodayIso()) : null;
+    if (todayHoliday) {
+      const hLabel = lang === "en"
+        ? todayHoliday.en
+        : (lang === "bi" ? `${todayHoliday.zh} / ${todayHoliday.en}` : todayHoliday.zh);
+      $("clock-date").innerHTML = `${escapeHtml(baseDate)} <span class="clock-holiday-pill">🔴 ${escapeHtml(hLabel)}</span>`;
+    } else {
+      $("clock-date").textContent = baseDate;
+    }
   }
 
   function getTodayIso() {

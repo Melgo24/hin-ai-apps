@@ -686,9 +686,20 @@
         }
 
         const todayPill = iso === today ? `<span class="week-today-pill">今日</span>` : "";
+        const hkHoliday = window.HKHolidays ? window.HKHolidays.getHoliday(iso) : null;
+        const isSunday = Logic.parseIsoLocal(iso).getDay() === 0;
+        const dayColClasses = [
+          "day-col",
+          isToday,
+          hkHoliday ? "is-holiday" : "",
+          isSunday ? "is-sunday" : ""
+        ].filter(Boolean).join(" ");
+        const holidayBarHtml = hkHoliday
+          ? `<div class="day-holiday-bar" title="香港公眾假期：${escapeHtml(hkHoliday.zh)} (${escapeHtml(hkHoliday.en)})">🔴 公眾假期 · ${escapeHtml(hkHoliday.zh)}</div>`
+          : "";
 
         return `
-          <div class="day-col ${isToday}">
+          <div class="${dayColClasses}">
             <div class="day-col-head">
               <div class="day-col-title-group">
                 <span class="day-col-date">${formatShortDate(iso)}</span>
@@ -697,6 +708,7 @@
               </div>
               <button class="btn-day-add" type="button" data-quick-date="${iso}">＋預約</button>
             </div>
+            ${holidayBarHtml}
             <div class="day-rooms-stack">${lanesHtml}</div>
           </div>
         `;
@@ -746,10 +758,17 @@
           .join("");
         const more = items.length > 3 ? `<div class="month-more">+${items.length - 3} 筆</div>` : "";
         const isTodayCell = cell.iso === today;
+        const hkHoliday = window.HKHolidays ? window.HKHolidays.getHoliday(cell.iso) : null;
+        const isSunday = Logic.parseIsoLocal(cell.iso).getDay() === 0;
+        const holidayTag = hkHoliday
+          ? `<div class="month-holiday-tag" title="香港公眾假期：${escapeHtml(hkHoliday.zh)} (${escapeHtml(hkHoliday.en)})">紅日 · ${escapeHtml(hkHoliday.shortZh || hkHoliday.zh)}</div>`
+          : "";
         const cls = [
           "month-cell",
           cell.inMonth ? "" : "is-out",
           isTodayCell ? "is-today" : "",
+          hkHoliday ? "is-holiday" : "",
+          isSunday ? "is-sunday" : "",
           cell.iso === state.selectedDate ? "is-selected" : ""
         ]
           .filter(Boolean)
@@ -761,6 +780,7 @@
               <span class="month-day-num">${cell.day}</span>
               ${isTodayCell ? `<span class="month-today-pill">今日</span>` : ""}
             </div>
+            ${holidayTag}
             ${tags}
             ${more}
           </button>
@@ -795,11 +815,15 @@
 
     const listEl = $("selectedDayList");
     if (isMonthMode) {
+      const monthHolidays = window.HKHolidays ? window.HKHolidays.getHolidaysInMonth(year, month) : [];
+      const monthHolidaysHtml = monthHolidays.length
+        ? `<div class="month-holidays-strip"><strong>🔴 本月香港公眾假期：</strong>${monthHolidays.map((h) => `<span>${escapeHtml(formatShortDate(h.date))} ${escapeHtml(h.zh)}</span>`).join(" · ")}</div>`
+        : "";
       if (!monthGroups.length) {
-        listEl.innerHTML = `<div class="empty-state">${year} 年 ${month} 月暫時未有活動紀錄，按右上角「＋ 新增活動」即可加入並同步上看板。</div>`;
+        listEl.innerHTML = `${monthHolidaysHtml}<div class="empty-state">${year} 年 ${month} 月暫時未有活動紀錄，按右上角「＋ 新增活動」即可加入並同步上看板。</div>`;
         return;
       }
-      listEl.innerHTML = monthGroups
+      listEl.innerHTML = monthHolidaysHtml + monthGroups
         .map((g) => {
           const b = g.lead;
           const roomCls = getRoomClass(b.room);
@@ -830,12 +854,17 @@
       return;
     }
 
+    const selectedHoliday = window.HKHolidays ? window.HKHolidays.getHoliday(state.selectedDate) : null;
+    const selectedHolidayBanner = selectedHoliday
+      ? `<div class="holiday-notice-banner">🔴 <strong>香港公眾假期：</strong>${escapeHtml(selectedHoliday.zh)}（${escapeHtml(selectedHoliday.en)}）</div>`
+      : "";
+
     if (!dayItems.length) {
-      listEl.innerHTML = `<div class="empty-state">呢日暫時未有活動，按右上角「＋ 新增活動」即可借用或新增。</div>`;
+      listEl.innerHTML = `${selectedHolidayBanner}<div class="empty-state">呢日暫時未有活動，按右上角「＋ 新增活動」即可借用或新增。</div>`;
       return;
     }
 
-    listEl.innerHTML = dayItems
+    listEl.innerHTML = selectedHolidayBanner + dayItems
       .map((b) => {
         const roomCls = getRoomClass(b.room);
         const badgeCls = getRoomBadgeClass(b.room);
@@ -908,7 +937,11 @@
 
         const quotaPart = g.capacity ? ` · 名額 ${escapeHtml(g.registered || "0")}/${escapeHtml(g.capacity)}` : "";
         const sessionsHtml = g.sessions
-          .map((s) => `<div>📅 ${escapeHtml(s.date)}（${getWeekdayLabel(s.date)}） ${escapeHtml(s.startTime)} – ${escapeHtml(s.endTime)}${s.note ? ` · ${escapeHtml(s.note)}` : ""}</div>`)
+          .map((s) => {
+            const h = window.HKHolidays ? window.HKHolidays.getHoliday(s.date) : null;
+            const hBadge = h ? ` <span class="badge badge-holiday" title="香港公眾假期：${escapeHtml(h.zh)}">紅日・${escapeHtml(h.shortZh || h.zh)}</span>` : "";
+            return `<div>📅 ${escapeHtml(s.date)}（${getWeekdayLabel(s.date)}） ${escapeHtml(s.startTime)} – ${escapeHtml(s.endTime)}${hBadge}${s.note ? ` · ${escapeHtml(s.note)}` : ""}</div>`;
+          })
           .join("");
 
         const editBtnHtml = !cancelled
@@ -1561,10 +1594,19 @@
     }
 
     const allOutdoor = sessions.every((s) => !state.rooms.includes(s.room));
+    const holidayHits = window.HKHolidays
+      ? sessions
+          .map((s) => ({ date: s.date, h: window.HKHolidays.getHoliday(s.date) }))
+          .filter((x) => x.h)
+      : [];
+    const holidaySuffix = holidayHits.length
+      ? `（⚠️ 提示：${Array.from(new Set(holidayHits.map((x) => `${x.date} ${x.h.zh}`))).join("、")} 為香港公眾假期）`
+      : "";
+
     banner.className = "conflict-banner is-ok";
-    banner.textContent = allOutdoor
+    banner.textContent = (allOutdoor
       ? `✅ 戶外／其他場地不佔用活動室，可直接提交並自動同步上活動看板`
-      : `✅ 所選 ${sessions.length} 個時段未見撞期，可以即時申請`;
+      : `✅ 所選 ${sessions.length} 個時段未見撞期，可以即時申請`) + holidaySuffix;
     return true;
   }
 

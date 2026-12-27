@@ -496,10 +496,14 @@
       const dayLabel = idx === 0 ? "明日" : idx === 1 ? "後日" : shortWk || `第${idx + 1}日`;
       const dayLabelEn = idx === 0 ? "Tmr" : idx === 1 ? "Day 2" : weekEn || `D${idx + 1}`;
       const rawD = String(d.forecastDate || "");
+      const iso = /^\d{8}$/.test(rawD)
+        ? `${rawD.slice(0, 4)}-${rawD.slice(4, 6)}-${rawD.slice(6, 8)}`
+        : "";
       const dateLabel = /^\d{8}$/.test(rawD)
         ? `${Number(rawD.slice(4, 6))}/${Number(rawD.slice(6, 8))}`
         : "";
       return {
+        iso,
         dayLabel,
         dayLabelEn,
         dateLabel,
